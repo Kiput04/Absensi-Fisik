@@ -98,7 +98,7 @@ export async function renderAbsen(container) {
       <input id="token" placeholder="Tempel token atau pindai QR" autocomplete="off" />
       <div class="btn-row">
         <button class="btn btn-primary" id="check-token-btn">Cek QR</button>
-        <button class="btn" id="scan-btn" title="Hanya pada browser yang mendukung BarcodeDetector">📷 Pindai Kamera</button>
+        <button class="btn" id="scan-btn" title="Pindai QR dengan kamera perangkat">📷 Pindai Kamera</button>
       </div>
       <p class="hint">Bisa juga memindai QR dengan kamera ponsel; halaman absen akan terbuka otomatis.</p>
       <div id="scan-result" class="hidden"></div>
@@ -155,24 +155,34 @@ export async function renderAbsen(container) {
   });
 
   container.querySelector('#scan-btn').addEventListener('click', async () => {
-    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-      return showToast('Browser ini belum mendukung pemindaian langsung. Gunakan kamera untuk memindai QR atau tempel token.', 'error');
+    const hasDetector = 'BarcodeDetector' in window;
+    const hasJsQR = typeof window.jsQR === 'function';
+    if (!hasDetector && !hasJsQR) {
+      return showToast('Pemindai kamera tidak tersedia di browser ini. Gunakan kamera ponsel untuk memindai QR, atau tempel token manual.', 'error');
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      return showToast('Kamera tidak tersedia. Buka halaman ini lewat HTTPS/localhost, atau tempel token manual.', 'error');
     }
 
     cleanupCamera();
-    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const detector = hasDetector ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
     } catch {
       return showToast('Izin kamera ditolak atau kamera tidak tersedia. Silakan tempel token QR manual.', 'error');
     }
+
     const modal = document.createElement('div');
     modal.className = 'scanner-modal';
-    modal.innerHTML = `<div class="card"><h3>Pindai QR</h3><video autoplay playsinline muted></video><button class="btn btn-sm" id="stop-scan">Tutup Kamera</button></div>`;
+    modal.innerHTML = `<div class="card"><h3>Pindai QR</h3><video autoplay playsinline muted></video><p class="hint">Arahkan kamera ke QR yang ditampilkan admin.</p><button class="btn btn-sm" id="stop-scan">Tutup Kamera</button></div>`;
     document.body.appendChild(modal);
     const video = modal.querySelector('video');
     video.srcObject = stream;
+    await video.play().catch(() => {});
+
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     let stopped = false;
 
     const stop = () => {
@@ -187,15 +197,25 @@ export async function renderAbsen(container) {
     const tick = async () => {
       if (stopped) return;
       try {
-        const codes = await detector.detect(video);
-        if (codes.length > 0) {
-          tokenInput.value = normalizeToken(codes[0].rawValue);
+        let raw = null;
+        if (detector) {
+          const codes = await detector.detect(video);
+          raw = codes[0]?.rawValue || null;
+        } else if (context && video.readyState >= 2 && video.videoWidth > 0) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          raw = window.jsQR(image.data, image.width, image.height)?.data || null;
+        }
+        if (raw) {
+          tokenInput.value = normalizeToken(raw);
           stop();
           await resolve();
           return;
         }
       } catch {
-        //abaikan frame yang gagal dibaca
+        // Frame gagal dibaca, coba frame berikutnya.
       }
       requestAnimationFrame(tick);
     };

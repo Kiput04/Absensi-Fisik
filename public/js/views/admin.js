@@ -176,6 +176,12 @@ async function renderDetail(container, sessionId, members) {
         <div class="qr-info">
           <strong>QR Absen (versi ${qr.version})</strong>
           <p class="hint">QR berubah setiap sesi. Jika QR bocor, klik tombol perbarui.</p>
+          <p class="hint">Alamat QR: <strong>${escapeHtml(qr.origin)}</strong></p>
+          ${
+            /(localhost|127\.0\.0\.1|\[::1\])/.test(qr.origin)
+              ? '<p class="error-text">QR ini hanya bisa dibuka di komputer ini. Buka aplikasi melalui alamat IP Wi-Fi agar ponsel bisa mengaksesnya.</p>'
+              : ''
+          }
           <code class="token">${escapeHtml(qr.token.slice(0, 16))}…</code>
           <div class="btn-row">
             <button class="btn btn-sm" id="regenerate-btn" ${session.status === 'closed' ? 'disabled' : ''}>⟳ Perbarui QR</button>

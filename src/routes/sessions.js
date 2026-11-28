@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import { all, one, run, insertedId } from '../db.js';
 import { requireAuth, requireRole, uploadExcusePhoto, handleUploadError, removeUpload } from '../middleware.js';
 import { getSession, visibleSessions, visibleAttendance, canViewTrainingProofs } from '../helpers.js';
-import { PUBLIC_ORIGIN } from '../config.js';
+import { PORT, PUBLIC_ORIGIN } from '../config.js';
 
 const router = Router();
 
@@ -43,6 +44,34 @@ function assertOpen(session, res) {
 function positiveId(value) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Alamat IP LAN pertama yang bukan adapter virtual/APIPA. */
+function lanAddress() {
+  const candidates = [];
+  for (const [name, entries] of Object.entries(os.networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.family !== 'IPv4' || entry.internal) continue;
+      if (entry.address.startsWith('169.254.')) continue;
+      candidates.push({
+        address: entry.address,
+        virtual: /(vmware|virtual|vbox|hyper-v|docker|wsl|loopback)/i.test(name),
+      });
+    }
+  }
+  return candidates.find((item) => !item.virtual)?.address || candidates[0]?.address || null;
+}
+
+/** Alamat yang ditaruh di QR. Localhost diganti IP LAN agar bisa dibuka ponsel. */
+function qrOrigin(req) {
+  if (PUBLIC_ORIGIN) return PUBLIC_ORIGIN;
+  const hostHeader = req.get('host') || `localhost:${PORT}`;
+  const hostname = hostHeader.split(':')[0].replace(/^\[|\]$/g, '').toLowerCase();
+  if (['localhost', '127.0.0.1', '::1'].includes(hostname)) {
+    const ip = lanAddress();
+    if (ip) return `http://${ip}:${PORT}`;
+  }
+  return `${req.protocol}://${hostHeader}`;
 }
 
 /** Daftar sesi. */
@@ -137,20 +166,20 @@ router.post('/:id/regenerate-qr', requireRole('admin'), (req, res) => {
   res.json({ message: 'QR berhasil diperbarui. QR lama sudah tidak berlaku.' });
 });
 
-/** Gambar QR berisi alaman absen dengan token sesi. */
+/** Gambar QR berisi alamat absen dengan token sesi. */
 router.get('/:id/qr', requireRole('admin'), async (req, res) => {
   const session = getSession(Number(req.params.id), res);
   if (!session) return;
 
-  const origin = PUBLIC_ORIGIN || `${req.protocol}://${req.get('host')}`;
+  const origin = qrOrigin(req);
   const url = `${origin}/absen.html?session=${session.id}&token=${session.qr_token}`;
   const dataUrl = await QRCode.toDataURL(url, {
-    width: 360,
-    margin: 1,
-    errorCorrectionLevel: 'M',
+    width: 420,
+    margin: 2,
+    errorCorrectionLevel: 'Q',
     color: { dark: '#0f172a', light: '#ffffff' },
   });
-  res.json({ dataUrl, url, token: session.qr_token, version: session.token_version });
+  res.json({ dataUrl, url, origin, token: session.qr_token, version: session.token_version });
 });
 
 /** Tutup sesi. Admin wajib mengunggah minimal satu foto bukti latihan. */

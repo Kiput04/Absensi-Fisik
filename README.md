@@ -17,7 +17,9 @@ npm install
 npm start
 ```
 
-Buka <http://localhost:3000>.
+Buka <http://localhost:3000> di komputer yang menjalankan server.
+
+Di Windows, file `start-app.bat` juga bisa diklik dua kali untuk menyalakan server tanpa mengetik perintah.
 
 Akun admin awal:
 
@@ -54,16 +56,28 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | Variabel | Keterangan | Default |
 | --- | --- | --- |
 | `PORT` | Port server | `3000` |
-| `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `http://192.168.1.10:3000` | mengikuti alamat yang dipakai admin membuka website |
+| `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `http://192.168.1.10:3000` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost` |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi | dibuat otomatis di `data/secret.key` |
 
-Agar QR bisa dipindai ponsel anggota, buka website dari komputer admin memakai **alamat IP LAN** (bukan `localhost`), atau set `PUBLIC_ORIGIN` ke alamat IP/server yang dapat diakses anggota. Contoh:
+### Agar QR bisa dipindai ponsel
+
+- Komputer dan ponsel harus terhubung ke **Wi-Fi yang sama**.
+- Jika admin membuka website lewat `http://localhost:3000`, QR otomatis memakai alamat IP LAN komputer (mis. `http://192.168.110.166:3000`). Alamat ini ditampilkan di panel QR.
+- Alternatif: buka website dari komputer admin langsung lewat alamat IP LAN, atau tentukan sendiri:
 
 ```bash
 $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 ```
 
-Saat di-deploy dengan HTTPS, ubah opsi `secure` pada `cookieOptions` di `src/routes/auth.js` menjadi `true` agar cookie hanya dikirim melalui koneksi aman. Fitur pemindaian kamera langsung (`BarcodeDetector`) hanya tersedia di browser tertentu dan membutuhkan HTTPS/localhost; jika tidak tersedia, pengguna bisa memindai QR dengan kamera ponsel biasa atau menempel token manual.
+- Jika Windows Firewall menolak, izinkan **Node.js** / port `3000` untuk jaringan privat.
+
+### Pemindaian QR
+
+- Tombol **Pindai Kamera** di menu **Absen QR** bekerja di Chrome/Android (`BarcodeDetector`) dan browser lain memakai pembaca QR cadangan (`jsQR`). Kamera langsung memerlukan HTTPS atau `localhost`.
+- Cara paling mudah di ponsel: buka kamera bawaan, pindai QR dari layar admin → halaman absen terbuka otomatis → login sebagai anggota → tekan **Saya Hadir**.
+- Jika kamera tidak tersedia, ketik token QR secara manual di menu **Absen QR** (token juga terlihat di panel admin), lalu tekan **Cek QR**.
+
+Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
 ## Struktur proyek
 
