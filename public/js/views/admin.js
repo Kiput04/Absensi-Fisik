@@ -107,7 +107,7 @@ export async function renderSessions(container) {
                 : sessions
                     .map(
                       (s) => `
-                    <button class="list-item ${s.id === selectedSessionId ? 'selected' : ''}" data-session="${s.id}">
+                    <div class="list-item ${s.id === selectedSessionId ? 'selected' : ''}" role="button" tabindex="0" data-session="${s.id}">
                       <span class="list-item-main"><strong>${escapeHtml(s.title)}</strong>
                         <small>${formatDate(s.session_date)} ${formatTime(s.start_time)}</small></span>
                       <span class="list-item-side">
@@ -115,8 +115,9 @@ export async function renderSessions(container) {
                           s.status === 'closed' ? 'Selesai' : 'Buka'
                         }</span>
                         <small>${s.counts?.hadir || 0}/${s.counts?.total_members || 0} hadir</small>
+                        <button class="btn btn-sm btn-danger" type="button" data-delete-session="${s.id}">Hapus</button>
                       </span>
-                    </button>`
+                    </div>`
                     )
                     .join('')
             }
@@ -147,13 +148,40 @@ export async function renderSessions(container) {
     }
   });
 
-  container.querySelectorAll('[data-session]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      selectedSessionId = Number(button.dataset.session);
+  container.querySelectorAll('[data-session]').forEach((item) => {
+    const select = async () => {
+      selectedSessionId = Number(item.dataset.session);
       attendanceFilter = 'all';
       await renderSessions(container).catch((error) => {
         if (error.status !== 401) showToast(error.message, 'error');
       });
+    };
+    item.addEventListener('click', (event) => {
+      if (!event.target.closest('[data-delete-session]')) select();
+    });
+    item.addEventListener('keydown', (event) => {
+      if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('[data-delete-session]')) {
+        event.preventDefault();
+        select();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-delete-session]').forEach((button) => {
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const id = Number(button.dataset.deleteSession);
+      if (!window.confirm('Hapus sesi ini beserta seluruh absen dan foto buktinya?')) return;
+      try {
+        const data = await api(`/sessions/${id}`, { method: 'DELETE' });
+        showToast(data.message);
+        if (selectedSessionId === id) selectedSessionId = null;
+        await renderSessions(container).catch((error) => {
+          if (error.status !== 401) showToast(error.message, 'error');
+        });
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     });
   });
 
@@ -214,11 +242,6 @@ async function renderDetail(container, sessionId, members) {
           <strong>QR Absen (versi ${qr.version})</strong>
           <p class="hint">QR berubah setiap sesi. Jika QR bocor, klik tombol perbarui.</p>
           <p class="hint">Alamat QR: <strong>${escapeHtml(qr.origin)}</strong></p>
-          ${
-            /(localhost|127\.0\.0\.1|\[::1\])/.test(qr.origin)
-              ? '<p class="error-text">QR ini hanya bisa dibuka di komputer ini. Buka aplikasi melalui alamat IP Wi-Fi agar ponsel bisa mengaksesnya.</p>'
-              : ''
-          }
           <code class="token">${escapeHtml(qr.token.slice(0, 16))}…</code>
           <div class="btn-row">
             <button class="btn btn-sm" id="regenerate-btn" ${session.status === 'closed' ? 'disabled' : ''}>⟳ Perbarui QR</button>
@@ -250,7 +273,7 @@ async function renderDetail(container, sessionId, members) {
                     <td><strong>${escapeHtml(member.full_name)}</strong><br><small>${escapeHtml(
                       member.parent_name ? `Pembina: ${member.parent_name}` : 'Tanpa pembina'
                     )}</small></td>
-                    <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="error-text">Ditolak admin</small>' : ''}</td>
+                    <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="muted">Ditolak admin</small>' : ''}</td>
                     <td>${row ? formatDateTime(row.recorded_at) : '-'}</td>
                     <td>${
                       row?.proof_path

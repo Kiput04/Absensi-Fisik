@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import { all, one, run, insertedId } from '../db.js';
+import { db, all, one, run, insertedId } from '../db.js';
 import { requireAuth, requireRole, uploadExcusePhoto, handleUploadError, removeUpload } from '../middleware.js';
 import { getSession, visibleSessions, visibleAttendance, visibleTrainingProofs } from '../helpers.js';
 import { PORT, PUBLIC_ORIGIN } from '../config.js';
@@ -188,6 +188,36 @@ router.post('/:id/close', requireRole('admin'), (req, res) => {
 
   run("UPDATE sessions SET status = 'closed', closed_at = datetime('now') WHERE id = ?", session.id);
   res.json({ message: 'Sesi ditutup dan rekap kehadiran diperbarui.' });
+});
+
+/** Admin menghapus sesi beserta absen, foto bukti, dan berkasnya. */
+router.delete('/:id', requireRole('admin'), (req, res) => {
+  const session = getSession(Number(req.params.id), res);
+  if (!session) return;
+
+  const files = [
+    ...all('SELECT proof_path AS path FROM attendance WHERE session_id = ? AND proof_path IS NOT NULL', session.id),
+    ...all('SELECT file_path AS path FROM training_proofs WHERE session_id = ?', session.id),
+  ]
+    .map((row) => row.path)
+    .filter(Boolean);
+
+  db.exec('BEGIN');
+  try {
+    // Attendance, training_proofs, dan tujuan pembina ikut terhapus via ON DELETE CASCADE.
+    run('DELETE FROM sessions WHERE id = ?', session.id);
+    db.exec('COMMIT');
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // abaikan bila transaksi sudah selesai
+    }
+    throw error;
+  }
+
+  for (const file of files) removeUpload(file);
+  res.json({ message: 'Sesi latihan, absen, dan foto buktinya berhasil dihapus.' });
 });
 
 /** Anggota absen hadir memakai token dari QR. */

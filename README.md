@@ -46,7 +46,7 @@ Untuk development dengan auto-restart: `npm run dev`.
 - QR **berubah setiap sesi** dan dapat diperbarui kapan saja melalui tombol **Perbarui QR** (QR lama langsung tidak berlaku).
 - Foto dibatasi **maksimal 3 MB per file**, format gambar, maksimal 10 foto per pengiriman.
 - Setiap foto latihan ditujukan langsung ke pembina tertentu (mis. satu foto untuk Baskoro, satu foto untuk Agus). Pembina hanya melihat fotonya sendiri; foto tanpa tujuan hanya tampil di admin. Tujuan bisa diubah kapan saja, termasuk setelah sesi ditutup.
-- Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah.
+- Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah. Sesi dapat dihapus lewat tombol **Hapus** di daftar sesi; absen, foto bukti, dan berkasnya ikut terhapus.
 - Persentase kehadiran dihitung dari `hadir ÷ sesi selesai × 100`. Sesi selesai tanpa catatan absen dihitung sebagai **alfa**.
 - Status **alfa** hanya dapat ditentukan admin (atau otomatis bila tidak ada absen).
 - Admin dapat menghapus akun lewat menu **Ubah → Hapus Akun**. Akun sendiri dan admin aktif terakhir tidak dapat dihapus; data absen/foto akun yang dihapus ikut dibersihkan.
