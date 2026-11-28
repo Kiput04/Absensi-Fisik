@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Absen QR - Latihan Fisik</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="scan-page">
+    <div class="scan-wrap">
+      <div class="card scan-card">
+        <div class="login-logo">📷</div>
+        <h1>Absen Latihan</h1>
+        <p class="muted">Halaman ini terbuka setelah memindai QR dari admin.</p>
+
+        <div id="scan-login">
+          <label for="username">Username anggota</label>
+          <input id="username" autocomplete="username" />
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" />
+          <button id="login-btn" class="btn btn-primary btn-block">Masuk &amp; lihat sesi</button>
+        </div>
+
+        <div id="scan-session" class="hidden">
+          <div id="session-info" class="session-info"></div>
+          <button id="checkin-btn" class="btn btn-primary btn-block">✓ Saya Hadir</button>
+          <p id="scan-message" class="hint"></p>
+        </div>
+
+        <p id="scan-error" class="error-text hidden"></p>
+        <a class="back-link" href="/">Kembali ke aplikasi</a>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <script type="module" src="/js/scan.js"></script>
+  </body>
+</html>

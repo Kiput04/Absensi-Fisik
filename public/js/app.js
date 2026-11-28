@@ -1,0 +1,118 @@
+import { api, escapeHtml, showToast } from './core.js';
+import * as adminView from './views/admin.js';
+import * as anggotaView from './views/anggota.js';
+import { cleanupCamera } from './views/anggota.js';
+import * as pembinaView from './views/pembina.js';
+import { renderSettings } from './views/settings.js';
+
+const VIEWS = {
+  admin: [
+    { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: adminView.renderDashboard },
+    { key: 'sessions', label: 'Sesi Latihan', icon: '📅', render: adminView.renderSessions },
+    { key: 'users', label: 'Anggota & Pembina', icon: '👥', render: adminView.renderUsers },
+    { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
+  ],
+  anggota: [
+    { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: anggotaView.renderDashboard },
+    { key: 'absen', label: 'Absen QR', icon: '📷', render: anggotaView.renderAbsen },
+    { key: 'riwayat', label: 'Riwayat Absen', icon: '📋', render: anggotaView.renderRiwayat },
+    { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: anggotaView.renderGaleri },
+    { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
+  ],
+  pembina: [
+    { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: pembinaView.renderDashboard },
+    { key: 'anak', label: 'Absen Anak', icon: '🧒', render: pembinaView.renderAnak },
+    { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: pembinaView.renderGaleri },
+    { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
+  ],
+};
+
+const state = { user: null };
+const loginScreen = document.getElementById('login-screen');
+const appScreen = document.getElementById('app-screen');
+const loginForm = document.getElementById('login-form');
+const loginError = document.getElementById('login-error');
+
+function showApp(user) {
+  state.user = user;
+  loginScreen.classList.add('hidden');
+  appScreen.classList.remove('hidden');
+  document.getElementById('user-name').textContent = user.full_name;
+  document.getElementById('role-label').textContent = {
+    admin: 'Admin',
+    anggota: 'Anggota',
+    pembina: 'Pembina',
+  }[user.role];
+
+  const nav = document.getElementById('nav');
+  nav.innerHTML = VIEWS[user.role]
+    .map(
+      (item, index) => `
+      <button class="nav-item ${index === 0 ? 'active' : ''}" data-view="${item.key}">
+        <span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span>
+      </button>`
+    )
+    .join('');
+
+  navigate(VIEWS[user.role][0].key);
+}
+
+// Pasang sekali saat modul dimuat agar tidak menumpuk setelah logout/login ulang.
+document.getElementById('nav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-view]');
+  if (button && state.user) navigate(button.dataset.view);
+});
+
+function navigate(key) {
+  const def = VIEWS[state.user.role].find((item) => item.key === key);
+  if (!def) return;
+
+  document.querySelectorAll('.nav-item').forEach((button) => {
+    button.classList.toggle('active', button.dataset.view === key);
+  });
+
+  cleanupCamera();
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">Memuat data…</div>';
+  Promise.resolve(def.render(content, state.user)).catch((error) => {
+    content.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message)}</p></div>`;
+    showToast(error.message, 'error');
+  });
+}
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  loginError.classList.add('hidden');
+  const button = loginForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = 'Memeriksa…';
+  try {
+    const data = await api('/auth/login', {
+      method: 'POST',
+      body: {
+        username: loginForm.username.value.trim(),
+        password: loginForm.password.value,
+      },
+    });
+    showApp(data.user);
+  } catch (error) {
+    loginError.textContent = error.message;
+    loginError.classList.remove('hidden');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Masuk';
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await api('/auth/logout', { method: 'POST' }).catch(() => {});
+  cleanupCamera();
+  state.user = null;
+  appScreen.classList.add('hidden');
+  loginScreen.classList.remove('hidden');
+  loginForm.reset();
+});
+
+api('/auth/me')
+  .then((data) => showApp(data.user))
+  .catch(() => loginScreen.classList.remove('hidden'));

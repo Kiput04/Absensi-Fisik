@@ -1,0 +1,19 @@
+{
+  "name": "absensi-latihan-fisik",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi absensi latihan fisik berbasis web (admin, anggota, pembina)",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "multer": "^2.0.2",
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

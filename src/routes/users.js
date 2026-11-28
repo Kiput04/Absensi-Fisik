@@ -1,0 +1,148 @@
+import { Router } from 'express';
+import { all, one, run, insertedId } from '../db.js';
+import { hashPassword } from '../security.js';
+import { requireRole } from '../middleware.js';
+
+const router = Router();
+
+router.use(requireRole('admin'));
+
+function text(value, max = 100) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+router.get('/', (req, res) => {
+  const role = String(req.query.role || '');
+  const params = [];
+  let where = '';
+  if (['anggota', 'pembina', 'admin'].includes(role)) {
+    where = 'WHERE role = ?';
+    params.push(role);
+  }
+  const rows = all(
+    `SELECT u.id, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.created_at,
+            p.full_name AS parent_name
+     FROM users u LEFT JOIN users p ON p.id = u.parent_id
+     ${where}
+     ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'pembina' THEN 1 ELSE 2 END, u.full_name`,
+    ...params
+  );
+  res.json({ users: rows });
+});
+
+router.post('/', (req, res) => {
+  const uname = text(req.body?.username, 50);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const name = text(req.body?.full_name, 100);
+  const role = req.body?.role;
+
+  if (!uname || !password || !name) {
+    return res.status(400).json({ message: 'Username, password, dan nama wajib diisi.' });
+  }
+  if (password.length < 6) return res.status(400).json({ message: 'Password minimal 6 karakter.' });
+  if (!['anggota', 'pembina', 'admin'].includes(role)) {
+    return res.status(400).json({ message: 'Peran tidak valid.' });
+  }
+  if (one('SELECT id FROM users WHERE username = ?', uname)) {
+    return res.status(409).json({ message: 'Username sudah digunakan.' });
+  }
+
+  let parent = null;
+  if (req.body?.parent_id) {
+    const parentId = Number(req.body.parent_id);
+    if (!Number.isInteger(parentId) || parentId <= 0) {
+      return res.status(400).json({ message: 'Pembina tidak valid.' });
+    }
+    parent = one("SELECT id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
+    if (!parent) return res.status(400).json({ message: 'Pembina tidak ditemukan.' });
+  }
+  if (role !== 'anggota' && parent) {
+    return res.status(400).json({ message: 'Pembina hanya dapat ditetapkan untuk anggota.' });
+  }
+
+  const result = run(
+    `INSERT INTO users (username, password_hash, full_name, role, parent_id, is_active)
+     VALUES (?, ?, ?, ?, ?, 1)`,
+    uname,
+    hashPassword(password),
+    name,
+    role,
+    parent ? parent.id : null
+  );
+
+  res.status(201).json({ message: 'Pengguna berhasil ditambahkan.', id: insertedId(result) });
+});
+
+router.patch('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const user = one('SELECT * FROM users WHERE id = ?', id);
+  if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
+
+  const name = req.body?.full_name === undefined ? user.full_name : text(req.body.full_name, 100);
+  if (!name) return res.status(400).json({ message: 'Nama tidak boleh kosong.' });
+
+  let parentValue = user.parent_id;
+  if (req.body?.parent_id !== undefined) {
+    const raw = req.body.parent_id;
+    if (raw === null || raw === '' || raw === 0) {
+      parentValue = null;
+    } else {
+      const parentId = Number(raw);
+      if (!Number.isInteger(parentId) || parentId <= 0 || parentId === id) {
+        return res.status(400).json({ message: 'Pembina tidak valid.' });
+      }
+      const parent = one("SELECT id, parent_id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
+      if (!parent || parent.parent_id === id) {
+        return res.status(400).json({ message: 'Pembina tidak ditemukan atau relasi tidak valid.' });
+      }
+      parentValue = parent.id;
+    }
+  }
+  if (user.role !== 'anggota' && parentValue) {
+    return res.status(400).json({ message: 'Pembina hanya dapat ditetapkan untuk anggota.' });
+  }
+
+  const active = req.body?.is_active === undefined ? user.is_active : req.body.is_active ? 1 : 0;
+  if (!active && user.id === req.user.id) {
+    return res.status(400).json({ message: 'Anda tidak dapat menonaktifkan akun sendiri.' });
+  }
+  if (!active && user.role === 'admin') {
+    const activeAdmins = one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1").n;
+    if (activeAdmins <= 1) {
+      return res.status(400).json({ message: 'Minimal harus ada satu admin aktif.' });
+    }
+  }
+
+  const password = req.body?.password;
+  if (password !== undefined && password !== '') {
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ message: 'Password minimal 6 karakter.' });
+    }
+  }
+
+  const credentialsChanged = !active || (typeof password === 'string' && password !== '');
+  const increment = credentialsChanged ? ', token_version = token_version + 1' : '';
+
+  if (typeof password === 'string' && password !== '') {
+    run(
+      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, password_hash = ?${increment} WHERE id = ?`,
+      name,
+      parentValue,
+      active,
+      hashPassword(password),
+      id
+    );
+  } else {
+    run(
+      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?${increment} WHERE id = ?`,
+      name,
+      parentValue,
+      active,
+      id
+    );
+  }
+
+  res.json({ message: 'Data pengguna berhasil diperbarui.' });
+});
+
+export default router;
