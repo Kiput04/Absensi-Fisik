@@ -37,8 +37,8 @@ function sendImage(res, filename) {
   });
 }
 
-/** Normalisasi daftar id anggota dari FormData (field berulang, JSON, atau `"1,2"`). */
-function memberIdsFrom(value) {
+/** Normalisasi daftar id pembina dari FormData (field berulang, JSON, atau `"1,2"`). */
+function pembinaIdsFrom(value) {
   const raw = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
   const ids = [];
   for (const item of raw) {
@@ -60,20 +60,20 @@ function memberIdsFrom(value) {
   return ids;
 }
 
-function validMembers(ids) {
+function validPembina(ids) {
   if (ids.length === 0) return true;
   const placeholders = ids.map(() => '?').join(',');
   const rows = all(
-    `SELECT id FROM users WHERE id IN (${placeholders}) AND role = 'anggota' AND is_active = 1`,
+    `SELECT id FROM users WHERE id IN (${placeholders}) AND role = 'pembina' AND is_active = 1`,
     ...ids
   );
   return rows.length === ids.length;
 }
 
-function saveProofMembers(proofId, memberIds) {
-  run('DELETE FROM training_proof_members WHERE proof_id = ?', proofId);
-  for (const memberId of memberIds) {
-    run('INSERT INTO training_proof_members (proof_id, member_id) VALUES (?, ?)', proofId, memberId);
+function saveProofPembina(proofId, pembinaIds) {
+  run('DELETE FROM training_proof_pembina WHERE proof_id = ?', proofId);
+  for (const pembinaId of pembinaIds) {
+    run('INSERT INTO training_proof_pembina (proof_id, pembina_id) VALUES (?, ?)', proofId, pembinaId);
   }
 }
 
@@ -93,12 +93,11 @@ router.post('/training/:sessionId', requireRole('admin'), uploadTrainingPhotos, 
   if (!req.files || req.files.length === 0) return fail(400, 'Pilih minimal satu foto.');
 
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : null;
-  const memberIds = memberIdsFrom(req.body?.member_ids);
-  if (!validMembers(memberIds)) {
-    return fail(400, 'Tanda anak tidak valid. Pilih anggota yang masih aktif.');
+  const pembinaIds = pembinaIdsFrom(req.body?.pembina_ids);
+  if (!validPembina(pembinaIds)) {
+    return fail(400, 'Pembina tujuan tidak valid. Pilih pembina yang masih aktif.');
   }
 
-  const proofIds = [];
   db.exec('BEGIN');
   try {
     for (const file of req.files) {
@@ -111,9 +110,7 @@ router.post('/training/:sessionId', requireRole('admin'), uploadTrainingPhotos, 
         file.size,
         note
       );
-      const proofId = Number(result.lastInsertRowid);
-      proofIds.push(proofId);
-      saveProofMembers(proofId, memberIds);
+      saveProofPembina(Number(result.lastInsertRowid), pembinaIds);
     }
     db.exec('COMMIT');
   } catch (error) {
@@ -129,23 +126,23 @@ router.post('/training/:sessionId', requireRole('admin'), uploadTrainingPhotos, 
   res.status(201).json({
     message: `${req.files.length} foto bukti latihan berhasil diunggah.`,
     count: req.files.length,
-    member_ids: memberIds,
+    pembina_ids: pembinaIds,
   });
 });
 
-/** Admin mengubah tanda anak pada foto yang sudah diunggah (termasuk sesi tertutup). */
-router.patch('/training/:id/members', requireRole('admin'), (req, res) => {
+/** Admin mengubah pembina tujuan foto yang sudah diunggah (termasuk sesi tertutup). */
+router.patch('/training/:id/pembina', requireRole('admin'), (req, res) => {
   const proof = one('SELECT id FROM training_proofs WHERE id = ?', Number(req.params.id));
   if (!proof) return res.status(404).json({ message: 'Foto tidak ditemukan.' });
 
-  const memberIds = memberIdsFrom(req.body?.member_ids);
-  if (!validMembers(memberIds)) {
-    return res.status(400).json({ message: 'Tanda anak tidak valid. Pilih anggota yang masih aktif.' });
+  const pembinaIds = pembinaIdsFrom(req.body?.pembina_ids);
+  if (!validPembina(pembinaIds)) {
+    return res.status(400).json({ message: 'Pembina tujuan tidak valid. Pilih pembina yang masih aktif.' });
   }
 
   db.exec('BEGIN');
   try {
-    saveProofMembers(proof.id, memberIds);
+    saveProofPembina(proof.id, pembinaIds);
     db.exec('COMMIT');
   } catch (error) {
     try {
@@ -157,10 +154,10 @@ router.patch('/training/:id/members', requireRole('admin'), (req, res) => {
   }
 
   res.json({
-    message: memberIds.length
-      ? `Foto ditandai untuk ${memberIds.length} anggota.`
-      : 'Tanda anak pada foto dihapus.',
-    member_ids: memberIds,
+    message: pembinaIds.length
+      ? `Foto ditujukan untuk ${pembinaIds.length} pembina.`
+      : 'Tujuan foto dihapus.',
+    pembina_ids: pembinaIds,
   });
 });
 

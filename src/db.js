@@ -63,20 +63,30 @@ db.exec(`
     uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  -- Foto latihan dapat ditandai ke satu atau beberapa anggota.
-  -- Pembina hanya melihat foto yang ditandai ke anaknya.
-  CREATE TABLE IF NOT EXISTS training_proof_members (
-    proof_id  INTEGER NOT NULL REFERENCES training_proofs(id) ON DELETE CASCADE,
-    member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    PRIMARY KEY (proof_id, member_id)
+  -- Foto latihan ditujukan langsung ke pembina tertentu (mis. Baskoro atau Agus).
+  CREATE TABLE IF NOT EXISTS training_proof_pembina (
+    proof_id   INTEGER NOT NULL REFERENCES training_proofs(id) ON DELETE CASCADE,
+    pembina_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (proof_id, pembina_id)
   );
 
   CREATE INDEX IF NOT EXISTS idx_attendance_session ON attendance(session_id);
   CREATE INDEX IF NOT EXISTS idx_attendance_member ON attendance(member_id);
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
-  CREATE INDEX IF NOT EXISTS idx_proof_members_member ON training_proof_members(member_id);
+  CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
 `);
+
+// Migrasi dari penandaan berbasis anak ke penandaan berbasis pembina.
+if (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'training_proof_members'").get()) {
+  db.exec(`
+    INSERT OR IGNORE INTO training_proof_pembina (proof_id, pembina_id)
+    SELECT tpm.proof_id, u.parent_id
+    FROM training_proof_members tpm JOIN users u ON u.id = tpm.member_id
+    WHERE u.parent_id IS NOT NULL;
+    DROP TABLE training_proof_members;
+  `);
+}
 
 // Migrasi ringan: versi token untuk mencabut sesi lama saat password diubah.
 const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);

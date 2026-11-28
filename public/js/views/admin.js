@@ -167,7 +167,11 @@ async function renderDetail(container, sessionId, members) {
   if (!panel?.isConnected) return;
   panel.innerHTML = '<div class="loading">Memuat detail sesi…</div>';
 
-  const [{ session }, qr] = await Promise.all([api(`/sessions/${sessionId}`), api(`/sessions/${sessionId}/qr`)]);
+  const [{ session }, qr, { users }] = await Promise.all([
+    api(`/sessions/${sessionId}`),
+    api(`/sessions/${sessionId}/qr`),
+    api('/users?role=pembina'),
+  ]);
   if (seq !== detailSeq || !panel.isConnected || sessionId !== selectedSessionId) return;
   const attendanceMap = new Map(session.attendance.map((row) => [row.member_id, row]));
   const filtered = members.filter((member) => {
@@ -176,26 +180,17 @@ async function renderDetail(container, sessionId, members) {
     return true;
   });
 
-  const groupedMembers = new Map();
-  for (const member of members) {
-    const group = member.parent_name || 'Tanpa pembina';
-    if (!groupedMembers.has(group)) groupedMembers.set(group, []);
-    groupedMembers.get(group).push(member);
-  }
-  const memberOptionHtml = (selectedIds = []) =>
-    [...groupedMembers]
+  const pembinaList = users.filter((user) => user.is_active);
+  const pembinaOptionHtml = (selectedIds = []) =>
+    pembinaList
       .map(
-        ([group, list]) => `<optgroup label="${escapeHtml('Pembina: ' + group)}">${list
-          .map(
-            (member) =>
-              `<option value="${member.id}" ${selectedIds.includes(member.id) ? 'selected' : ''}>${escapeHtml(
-                member.full_name
-              )}</option>`
-          )
-          .join('')}</optgroup>`
+        (pembina) =>
+          `<option value="${pembina.id}" ${selectedIds.includes(pembina.id) ? 'selected' : ''}>${escapeHtml(
+            pembina.full_name
+          )}</option>`
       )
       .join('');
-  const memberOptions = memberOptionHtml();
+  const pembinaOptions = pembinaOptionHtml();
 
   panel.innerHTML = `
     <div class="card">
@@ -283,12 +278,12 @@ async function renderDetail(container, sessionId, members) {
       <form id="proof-form" class="upload-form">
         <input type="file" id="proof-files" name="photos" accept="image/*" multiple required />
         <div class="form-row">
-          <div><label for="proof-members">Anak yang tampil di foto</label>
-            <select id="proof-members" name="member_ids" multiple size="4">${memberOptions}</select></div>
+          <div><label for="proof-pembina">Untuk pembina</label>
+            <select id="proof-pembina" name="pembina_ids" multiple size="4">${pembinaOptions}</select></div>
           <div><label for="proof-note">Catatan</label>
             <input type="text" id="proof-note" name="note" placeholder="Catatan (opsional)" /></div>
         </div>
-        <p class="hint">Tandai anak agar orang tuanya saja yang melihat foto ini. Tanpa tanda, foto hanya terlihat di halaman admin.</p>
+        <p class="hint">Pilih Baskoro, Agus, atau keduanya. Foto hanya muncul untuk pembina yang dipilih; tanpa pilihan, foto hanya terlihat di admin.</p>
         <button class="btn btn-primary btn-sm" type="submit">Unggah Foto</button>
       </form>
       ${
@@ -303,9 +298,9 @@ async function renderDetail(container, sessionId, members) {
                 </a>
                 <small>${formatFileSize(proof.file_size)}</small>
                 <details class="proof-tags">
-                  <summary>${proof.member_names?.length ? escapeHtml(proof.member_names.join(', ')) : 'Belum ditandai (hanya admin)'}</summary>
-                  <select multiple size="4" data-proof-members="${proof.id}">${memberOptionHtml(proof.member_ids || [])}</select>
-                  <button class="btn btn-sm" type="button" data-save-members="${proof.id}">Simpan tanda</button>
+                  <summary>${proof.pembina_names?.length ? escapeHtml(proof.pembina_names.join(', ')) : 'Belum ditujukan (hanya admin)'}</summary>
+                  <select multiple size="4" data-proof-pembina="${proof.id}">${pembinaOptionHtml(proof.pembina_ids || [])}</select>
+                  <button class="btn btn-sm" type="button" data-save-pembina="${proof.id}">Simpan tujuan</button>
                 </details>
                 <button class="btn btn-sm btn-danger" data-delete-proof="${proof.id}">Hapus</button>
               </div>`
@@ -380,8 +375,8 @@ async function renderDetail(container, sessionId, members) {
     const body = new FormData();
     for (const file of files) body.append('photos', file);
     body.append('note', panel.querySelector('#proof-note').value);
-    for (const option of panel.querySelectorAll('#proof-members option:checked')) {
-      body.append('member_ids', option.value);
+    for (const option of panel.querySelectorAll('#proof-pembina option:checked')) {
+      body.append('pembina_ids', option.value);
     }
 
     try {
@@ -393,15 +388,15 @@ async function renderDetail(container, sessionId, members) {
     }
   });
 
-  panel.querySelectorAll('[data-save-members]').forEach((button) => {
+  panel.querySelectorAll('[data-save-pembina]').forEach((button) => {
     button.addEventListener('click', async () => {
-      const proofId = button.dataset.saveMembers;
-      const select = panel.querySelector(`[data-proof-members="${proofId}"]`);
+      const proofId = button.dataset.savePembina;
+      const select = panel.querySelector(`[data-proof-pembina="${proofId}"]`);
       const ids = [...select.selectedOptions].map((option) => Number(option.value));
       try {
-        const data = await api(`/proofs/training/${proofId}/members`, {
+        const data = await api(`/proofs/training/${proofId}/pembina`, {
           method: 'PATCH',
-          body: { member_ids: ids },
+          body: { pembina_ids: ids },
         });
         showToast(data.message);
         await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
