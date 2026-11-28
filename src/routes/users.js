@@ -16,7 +16,7 @@ router.get('/', (req, res) => {
   const params = [];
   let where = '';
   if (['anggota', 'pembina', 'admin'].includes(role)) {
-    where = 'WHERE role = ?';
+    where = 'WHERE u.role = ?';
     params.push(role);
   }
   const rows = all(
