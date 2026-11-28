@@ -176,6 +176,27 @@ async function renderDetail(container, sessionId, members) {
     return true;
   });
 
+  const groupedMembers = new Map();
+  for (const member of members) {
+    const group = member.parent_name || 'Tanpa pembina';
+    if (!groupedMembers.has(group)) groupedMembers.set(group, []);
+    groupedMembers.get(group).push(member);
+  }
+  const memberOptionHtml = (selectedIds = []) =>
+    [...groupedMembers]
+      .map(
+        ([group, list]) => `<optgroup label="${escapeHtml('Pembina: ' + group)}">${list
+          .map(
+            (member) =>
+              `<option value="${member.id}" ${selectedIds.includes(member.id) ? 'selected' : ''}>${escapeHtml(
+                member.full_name
+              )}</option>`
+          )
+          .join('')}</optgroup>`
+      )
+      .join('');
+  const memberOptions = memberOptionHtml();
+
   panel.innerHTML = `
     <div class="card">
       <div class="card-head">
@@ -261,7 +282,13 @@ async function renderDetail(container, sessionId, members) {
       <p class="hint">Setiap foto maksimal 3 MB. Unggah minimal 1 foto sebelum menutup sesi.</p>
       <form id="proof-form" class="upload-form">
         <input type="file" id="proof-files" name="photos" accept="image/*" multiple required />
-        <input type="text" id="proof-note" name="note" placeholder="Catatan (opsional)" />
+        <div class="form-row">
+          <div><label for="proof-members">Anak yang tampil di foto</label>
+            <select id="proof-members" name="member_ids" multiple size="4">${memberOptions}</select></div>
+          <div><label for="proof-note">Catatan</label>
+            <input type="text" id="proof-note" name="note" placeholder="Catatan (opsional)" /></div>
+        </div>
+        <p class="hint">Tandai anak agar orang tuanya saja yang melihat foto ini. Tanpa tanda, foto hanya terlihat di halaman admin.</p>
         <button class="btn btn-primary btn-sm" type="submit">Unggah Foto</button>
       </form>
       ${
@@ -275,6 +302,11 @@ async function renderDetail(container, sessionId, members) {
                   <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan" />
                 </a>
                 <small>${formatFileSize(proof.file_size)}</small>
+                <details class="proof-tags">
+                  <summary>${proof.member_names?.length ? escapeHtml(proof.member_names.join(', ')) : 'Belum ditandai (hanya admin)'}</summary>
+                  <select multiple size="4" data-proof-members="${proof.id}">${memberOptionHtml(proof.member_ids || [])}</select>
+                  <button class="btn btn-sm" type="button" data-save-members="${proof.id}">Simpan tanda</button>
+                </details>
                 <button class="btn btn-sm btn-danger" data-delete-proof="${proof.id}">Hapus</button>
               </div>`
               )
@@ -348,6 +380,9 @@ async function renderDetail(container, sessionId, members) {
     const body = new FormData();
     for (const file of files) body.append('photos', file);
     body.append('note', panel.querySelector('#proof-note').value);
+    for (const option of panel.querySelectorAll('#proof-members option:checked')) {
+      body.append('member_ids', option.value);
+    }
 
     try {
       const data = await api(`/proofs/training/${sessionId}`, { method: 'POST', body, form: true });
@@ -356,6 +391,24 @@ async function renderDetail(container, sessionId, members) {
     } catch (error) {
       showToast(error.message, 'error');
     }
+  });
+
+  panel.querySelectorAll('[data-save-members]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const proofId = button.dataset.saveMembers;
+      const select = panel.querySelector(`[data-proof-members="${proofId}"]`);
+      const ids = [...select.selectedOptions].map((option) => Number(option.value));
+      try {
+        const data = await api(`/proofs/training/${proofId}/members`, {
+          method: 'PATCH',
+          body: { member_ids: ids },
+        });
+        showToast(data.message);
+        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    });
   });
 
   panel.querySelectorAll('[data-delete-proof]').forEach((button) => {

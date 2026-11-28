@@ -6,7 +6,7 @@ import path from 'node:path';
 import QRCode from 'qrcode';
 import { all, one, run, insertedId } from '../db.js';
 import { requireAuth, requireRole, uploadExcusePhoto, handleUploadError, removeUpload } from '../middleware.js';
-import { getSession, visibleSessions, visibleAttendance, canViewTrainingProofs } from '../helpers.js';
+import { getSession, visibleSessions, visibleAttendance, visibleTrainingProofs } from '../helpers.js';
 import { PORT, PUBLIC_ORIGIN } from '../config.js';
 
 const router = Router();
@@ -103,16 +103,7 @@ router.get('/:id', requireAuth, (req, res) => {
 
   const result = withCounts(session);
   result.attendance = visibleAttendance(session.id, req.user);
-  if (canViewTrainingProofs(session.id, req.user)) {
-    result.proofs = all(
-      `SELECT tp.id, tp.file_path, tp.file_size, tp.note, tp.uploaded_at, u.full_name AS uploaded_by_name
-       FROM training_proofs tp JOIN users u ON u.id = tp.uploaded_by
-       WHERE tp.session_id = ? ORDER BY tp.uploaded_at, tp.id`,
-      session.id
-    );
-  } else {
-    result.proofs = [];
-  }
+  result.proofs = visibleTrainingProofs(session.id, req.user);
   res.json({ session: result });
 });
 

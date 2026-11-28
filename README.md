@@ -4,9 +4,9 @@ Aplikasi web absensi latihan fisik untuk tiga peran:
 
 | Peran | Fitur utama |
 | --- | --- |
-| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 3 MB/foto), menutup sesi, mengelola akun anggota/pembina. |
+| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 3 MB/foto) dan menandai anak yang tampil di foto, menutup sesi, mengelola akun anggota/pembina. |
 | **Anggota (siswa)** | Absen via QR (atau token manual), mengajukan izin/sakit disertai foto bukti, melihat status & persentase kehadiran, melihat foto latihan. |
-| **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan & foto ketidakhadiran, rekap kehadiran, dan foto bukti latihan. |
+| **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan & foto ketidakhadiran, rekap kehadiran, dan foto bukti latihan yang ditandai untuk anaknya saja. |
 
 ## Menjalankan aplikasi
 
@@ -37,13 +37,14 @@ Untuk development dengan auto-restart: `npm run dev`.
 3. Anggota memindai QR (halaman `absen.html`) lalu menekan **Saya Hadir**, atau admin mencatat secara manual lewat panel sesi.
 4. Anggota yang tidak hadir mengajukan **Izin/Sakit** lewat menu **Riwayat Absen** dan dapat melampirkan foto.
 5. Admin memeriksa daftar kehadiran: tombol **Simpan** untuk mengubah status, **Tolak** untuk membatalkan absen.
-6. Setelah latihan, admin mengunggah minimal satu foto bukti pada panel sesi, lalu menekan **Tutup Sesi**.
-7. Pembina melihat status, alasan/foto, serta galeri foto latihan. Anggota juga melihat galeri untuk sesi yang dihadirinya.
+6. Setelah latihan, admin mengunggah minimal satu foto bukti pada panel sesi, memilih anak/anak yang tampil di foto, lalu menekan **Tutup Sesi**. Foto lama dapat ditandai lewat **Atur anak** di panel foto.
+7. Pembina melihat status, alasan/foto, serta galeri foto latihan yang dikelompokkan per anak. Anggota juga melihat galeri untuk sesi yang dihadirinya.
 
 ## Aturan penting
 
 - QR **berubah setiap sesi** dan dapat diperbarui kapan saja melalui tombol **Perbarui QR** (QR lama langsung tidak berlaku).
 - Foto dibatasi **maksimal 3 MB per file**, format gambar, maksimal 10 foto per pengiriman.
+- Setiap foto latihan ditandai ke anak/anak tertentu. Pembina hanya melihat foto yang ditandai untuk anaknya; foto tanpa tanda hanya tampil di admin. Tanda bisa diubah kapan saja, termasuk setelah sesi ditutup.
 - Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah.
 - Persentase kehadiran dihitung dari `hadir ÷ sesi selesai × 100`. Sesi selesai tanpa catatan absen dihitung sebagai **alfa**.
 - Status **alfa** hanya dapat ditentukan admin (atau otomatis bila tidak ada absen).

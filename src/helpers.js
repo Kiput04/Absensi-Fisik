@@ -98,13 +98,88 @@ export function summaryFor(memberId) {
   return { total, percentage, ...byStatus, history };
 }
 
-/** Bolehkah user melihat foto bukti latihan dari sesi ini?
- *  Admin & pembina boleh melihat semua dokumentasi; anggota hanya sesi yang dihadirinya. */
-export function canViewTrainingProofs(sessionId, user) {
-  if (user.role === 'admin' || user.role === 'pembina') return true;
-  return Boolean(
-    one("SELECT id FROM attendance WHERE session_id = ? AND member_id = ? AND status = 'hadir'", sessionId, user.id)
+/** Tanda anak pada foto latihan, dipakai admin saat mengelola galeri. */
+export function withProofMembers(rows) {
+  if (rows.length === 0) return [];
+  const placeholders = rows.map(() => '?').join(',');
+  const links = all(
+    `SELECT tpm.proof_id, u.id, u.full_name
+     FROM training_proof_members tpm JOIN users u ON u.id = tpm.member_id
+     WHERE tpm.proof_id IN (${placeholders}) ORDER BY u.full_name`,
+    ...rows.map((row) => row.id)
   );
+  const byProof = new Map();
+  for (const link of links) {
+    if (!byProof.has(link.proof_id)) byProof.set(link.proof_id, []);
+    byProof.get(link.proof_id).push(link);
+  }
+  return rows.map((row) => {
+    const members = byProof.get(row.id) || [];
+    return {
+      ...row,
+      member_ids: members.map((member) => member.id),
+      member_names: members.map((member) => member.full_name),
+    };
+  });
+}
+
+/** Foto bukti latihan yang boleh dilihat user untuk sebuah sesi.
+ *  Admin melihat semua; anggota melihat foto pada sesi yang dihadirinya;
+ *  pembina hanya foto yang ditandai ke anaknya. */
+export function visibleTrainingProofs(sessionId, user) {
+  const rows = all(
+    `SELECT tp.id, tp.file_path, tp.file_size, tp.note, tp.uploaded_at, u.full_name AS uploaded_by_name
+     FROM training_proofs tp JOIN users u ON u.id = tp.uploaded_by
+     WHERE tp.session_id = ? ORDER BY tp.uploaded_at, tp.id`,
+    sessionId
+  );
+
+  if (user.role === 'pembina') {
+    const allowed = new Set(
+      all(
+        `SELECT DISTINCT tpm.proof_id
+         FROM training_proof_members tpm JOIN users child ON child.id = tpm.member_id
+         WHERE child.parent_id = ? AND child.is_active = 1`,
+        user.id
+      ).map((row) => row.proof_id)
+    );
+    return withProofMembers(rows.filter((row) => allowed.has(row.id)));
+  }
+
+  if (user.role === 'anggota') {
+    const attended = Boolean(
+      one("SELECT id FROM attendance WHERE session_id = ? AND member_id = ? AND status = 'hadir'", sessionId, user.id)
+    );
+    return attended ? withProofMembers(rows) : [];
+  }
+
+  return withProofMembers(rows);
+}
+
+/** Bolehkah user membuka berkas foto latihan tertentu? */
+export function canViewTrainingProof(proof, user) {
+  if (user.role === 'admin') return true;
+  if (user.role === 'anggota') {
+    return Boolean(
+      one(
+        "SELECT id FROM attendance WHERE session_id = ? AND member_id = ? AND status = 'hadir'",
+        proof.session_id,
+        user.id
+      )
+    );
+  }
+  if (user.role === 'pembina') {
+    return Boolean(
+      one(
+        `SELECT tpm.proof_id
+         FROM training_proof_members tpm JOIN users child ON child.id = tpm.member_id
+         WHERE tpm.proof_id = ? AND child.parent_id = ? AND child.is_active = 1`,
+        proof.id,
+        user.id
+      )
+    );
+  }
+  return false;
 }
 
 /** Bolehkah user melihat foto bukti ketidakhadiran ini? */

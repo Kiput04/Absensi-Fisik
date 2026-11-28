@@ -63,9 +63,18 @@ db.exec(`
     uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  -- Foto latihan dapat ditandai ke satu atau beberapa anggota.
+  -- Pembina hanya melihat foto yang ditandai ke anaknya.
+  CREATE TABLE IF NOT EXISTS training_proof_members (
+    proof_id  INTEGER NOT NULL REFERENCES training_proofs(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (proof_id, member_id)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_attendance_session ON attendance(session_id);
   CREATE INDEX IF NOT EXISTS idx_attendance_member ON attendance(member_id);
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
+  CREATE INDEX IF NOT EXISTS idx_proof_members_member ON training_proof_members(member_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
 `);
 

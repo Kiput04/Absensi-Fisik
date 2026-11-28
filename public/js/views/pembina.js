@@ -123,30 +123,74 @@ export async function renderAnak(container) {
 }
 
 export async function renderGaleri(container) {
-  const { sessions } = await api('/sessions');
+  const [children, { sessions }] = await Promise.all([loadChildren(), api('/sessions')]);
   const details = await Promise.all(sessions.map((session) => api(`/sessions/${session.id}`)));
   const withPhotos = details.filter((item) => item.session.proofs.length > 0);
 
+  if (children.length === 0) {
+    container.innerHTML = `
+      <div class="page-head"><div><h2>Foto Bukti Latihan</h2><p class="muted">Dokumentasi latihan yang dikirim oleh admin.</p></div></div>
+      <div class="card">${emptyState('Belum ada anggota yang terhubung dengan akun Anda. Hubungi admin.')}</div>`;
+    return;
+  }
+
+  let activeChild = 'all';
   container.innerHTML = `
-    <div class="page-head"><div><h2>Foto Bukti Latihan</h2><p class="muted">Dokumentasi latihan yang dikirim oleh admin.</p></div></div>
-    ${
-      withPhotos.length === 0
-        ? `<div class="card">${emptyState('Belum ada foto bukti latihan.')}</div>`
-        : withPhotos
-            .map(
-              ({ session }) => `
-              <div class="card">
-                <div class="card-head"><h3>${escapeHtml(session.title)}</h3><span class="muted">${formatDate(session.session_date)}</span></div>
-                <div class="gallery">${session.proofs
-                  .map(
-                    (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
-                      <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
-                      <small>${formatFileSize(proof.file_size)}</small>
-                    </a>`
-                  )
-                  .join('')}</div>
-              </div>`
-            )
-            .join('')
-    }`;
+    <div class="page-head"><div><h2>Foto Bukti Latihan</h2><p class="muted">Hanya foto yang ditandai untuk anak Anda yang ditampilkan.</p></div></div>
+    <div class="tabs">
+      <button class="tab active" data-child="all">Semua Anak</button>
+      ${children
+        .map((child) => `<button class="tab" data-child="${child.id}">${escapeHtml(child.full_name)}</button>`)
+        .join('')}
+    </div>
+    <div id="gallery-panel"></div>`;
+
+  function renderPanel() {
+    const panel = container.querySelector('#gallery-panel');
+    const entries = withPhotos
+      .map(({ session }) => ({
+        session,
+        proofs:
+          activeChild === 'all'
+            ? session.proofs
+            : session.proofs.filter((proof) => (proof.member_ids || []).includes(activeChild)),
+      }))
+      .filter((entry) => entry.proofs.length > 0);
+
+    panel.innerHTML = entries.length
+      ? entries
+          .map(
+            ({ session, proofs }) => `
+            <div class="card">
+              <div class="card-head"><h3>${escapeHtml(session.title)}</h3><span class="muted">${formatDate(
+                session.session_date
+              )}</span></div>
+              <div class="gallery">${proofs
+                .map(
+                  (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
+                    <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
+                    <small>${formatFileSize(proof.file_size)}</small>
+                  </a>`
+                )
+                .join('')}</div>
+            </div>`
+          )
+          .join('')
+      : `<div class="card">${emptyState(
+          activeChild === 'all'
+            ? 'Belum ada foto bukti latihan untuk anak Anda.'
+            : 'Belum ada foto bukti latihan untuk anak ini.'
+        )}</div>`;
+  }
+
+  container.querySelectorAll('[data-child]').forEach((button) => {
+    button.addEventListener('click', () => {
+      activeChild = button.dataset.child === 'all' ? 'all' : Number(button.dataset.child);
+      container.querySelectorAll('[data-child]').forEach((tab) => {
+        tab.classList.toggle('active', tab === button);
+      });
+      renderPanel();
+    });
+  });
+  renderPanel();
 }
