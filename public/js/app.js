@@ -27,14 +27,15 @@ const VIEWS = {
   ],
 };
 
-const state = { user: null };
+const state = { user: null, currentKey: null };
 const loginScreen = document.getElementById('login-screen');
 const appScreen = document.getElementById('app-screen');
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
 
-function showApp(user) {
+function showApp(user, key) {
   state.user = user;
+  state.currentKey = key || VIEWS[user.role][0].key;
   loginScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
   document.getElementById('user-name').textContent = user.full_name;
@@ -54,22 +55,40 @@ function showApp(user) {
     )
     .join('');
 
-  navigate(VIEWS[user.role][0].key);
+  navigate(state.currentKey);
 }
 
 function goToLogin() {
   cleanupCamera();
   navigationId++;
   state.user = null;
+  state.currentKey = null;
   appScreen.classList.add('hidden');
   loginScreen.classList.remove('hidden');
   loginError.classList.add('hidden');
   loginForm.reset();
 }
 
-// Sesi berakhir: kembali ke halaman masuk dengan tenang, tanpa pesan merah.
-window.addEventListener('absensi:unauthorized', () => {
-  if (state.user) goToLogin();
+// Coba pulihkan sesi memakai cookie cadangan sebelum memutuskan logout.
+let restoring = false;
+async function restoreSession() {
+  if (restoring) return false;
+  restoring = true;
+  try {
+    const data = await api('/auth/refresh', { method: 'POST' });
+    showApp(data.user, state.currentKey);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    restoring = false;
+  }
+}
+
+window.addEventListener('absensi:unauthorized', async () => {
+  if (!state.user || restoring) return;
+  if (await restoreSession()) return;
+  goToLogin();
 });
 
 // Pasang sekali saat modul dimuat agar tidak menumpuk setelah logout/login ulang.
@@ -84,6 +103,7 @@ function navigate(key) {
   const def = VIEWS[state.user.role].find((item) => item.key === key);
   if (!def) return;
 
+  state.currentKey = key;
   const id = ++navigationId;
   document.querySelectorAll('.nav-item').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === key);
@@ -101,9 +121,8 @@ function navigate(key) {
     .then(() => def.render(root, state.user))
     .catch((error) => {
       if (id !== navigationId || !root.isConnected || error.status === 401) return;
-      const detail = error.status >= 500 ? 'Server sedang sibuk. Silakan coba lagi.' : error.message;
       root.innerHTML = `<div class="card"><h3>Halaman belum dapat dimuat</h3>
-        <p class="muted">${escapeHtml(detail)}</p>
+        <p class="muted">Silakan coba lagi.</p>
         <button class="btn btn-sm" type="button" data-retry>Coba lagi</button></div>`;
       root.querySelector('[data-retry]')?.addEventListener('click', () => navigate(key));
     });
@@ -140,4 +159,7 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
 
 api('/auth/me')
   .then((data) => showApp(data.user))
-  .catch(() => goToLogin());
+  .catch(async () => {
+    if (await restoreSession()) return;
+    goToLogin();
+  });

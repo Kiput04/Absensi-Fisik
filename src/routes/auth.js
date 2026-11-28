@@ -1,9 +1,40 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { all, one, run } from '../db.js';
-import { hashPassword, verifyPassword, setSessionCookie, clearSessionCookie } from '../security.js';
+import {
+  hashPassword,
+  verifyPassword,
+  parseCookies,
+  setSessionCookie,
+  clearSessionCookie,
+  REFRESH_COOKIE_NAME,
+  setRefreshCookie,
+  clearRefreshCookie,
+} from '../security.js';
 import { requireAuth, revokeSessionToken } from '../middleware.js';
 
 const router = Router();
+
+const REFRESH_DAYS = 90;
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+function issueRefresh(res, user) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  run(
+    'INSERT INTO refresh_sessions (token_hash, user_id, ver, exp) VALUES (?, ?, ?, ?)',
+    hashToken(token),
+    user.id,
+    user.token_version || 0,
+    Date.now() + REFRESH_DAYS * 24 * 60 * 60 * 1000
+  );
+  setRefreshCookie(res, token);
+}
+
+function revokeRefresh(req, res) {
+  const token = parseCookies(req.headers.cookie)[REFRESH_COOKIE_NAME];
+  if (token) run('DELETE FROM refresh_sessions WHERE token_hash = ?', hashToken(token));
+  clearRefreshCookie(res);
+}
 
 // Hash tiruan agar waktu verifikasi tidak membocorkan keberadaan username.
 const DUMMY_HASH = hashPassword('pengguna-tidak-ada');
@@ -51,6 +82,42 @@ router.post('/login', (req, res) => {
 
   failedLogins.delete(key);
   setSessionCookie(res, user);
+  issueRefresh(res, user);
+  res.json({
+    user: {
+      id: user.id,
+      username: user.username,
+      full_name: user.full_name,
+      role: user.role,
+      parent_id: user.parent_id,
+    },
+  });
+});
+
+/** Perbarui sesi dari cookie cadangan tanpa meminta username/password. */
+router.post('/refresh', (req, res) => {
+  const token = parseCookies(req.headers.cookie)[REFRESH_COOKIE_NAME];
+  if (!token) return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
+
+  const hash = hashToken(token);
+  const row = one('SELECT * FROM refresh_sessions WHERE token_hash = ?', hash);
+  if (!row || row.exp < Date.now()) {
+    if (row) run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+    clearRefreshCookie(res);
+    return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
+  }
+
+  const user = one('SELECT * FROM users WHERE id = ?', row.user_id);
+  // Ganti password / nonaktifkan akun tetap memutus sesi lama.
+  if (!user || !user.is_active || Number(user.token_version || 0) !== Number(row.ver || 0)) {
+    run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+    clearRefreshCookie(res);
+    return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
+  }
+
+  run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+  setSessionCookie(res, user);
+  issueRefresh(res, user);
   res.json({
     user: {
       id: user.id,
@@ -65,6 +132,7 @@ router.post('/login', (req, res) => {
 router.post('/logout', requireAuth, (req, res) => {
   // Hanya perangkat/tab ini yang logout; tab lain tidak ikut terlempar.
   revokeSessionToken(req.sessionPayload);
+  revokeRefresh(req, res);
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -87,7 +155,9 @@ router.post('/change-password', requireAuth, (req, res) => {
   }
 
   run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', hashPassword(next), req.user.id);
+  run('DELETE FROM refresh_sessions WHERE user_id = ?', req.user.id);
   clearSessionCookie(res);
+  clearRefreshCookie(res);
   res.json({ message: 'Password berhasil diubah. Silakan login kembali.', relogin: true });
 });
 

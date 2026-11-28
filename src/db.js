@@ -30,6 +30,14 @@ db.exec(`
     exp INTEGER NOT NULL
   );
 
+  -- Token cadangan agar refresh halaman tidak perlu login ulang bila cookie sesi habis.
+  CREATE TABLE IF NOT EXISTS refresh_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ver        INTEGER NOT NULL,
+    exp        INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS sessions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     title         TEXT NOT NULL,

@@ -105,3 +105,16 @@ export function setSessionCookie(res, user, jti) {
 export function clearSessionCookie(res) {
   res.clearCookie(COOKIE_NAME, cookieOptions);
 }
+
+export const REFRESH_COOKIE_NAME = 'absensi_refresh';
+
+export function setRefreshCookie(res, token) {
+  res.cookie(REFRESH_COOKIE_NAME, token, {
+    ...cookieOptions,
+    maxAge: 90 * 24 * 60 * 60 * 1000,
+  });
+}
+
+export function clearRefreshCookie(res) {
+  res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions);
+}

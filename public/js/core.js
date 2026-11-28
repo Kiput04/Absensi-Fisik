@@ -18,7 +18,10 @@ export async function api(path, options = {}) {
   const data = contentType.includes('json') ? await response.json() : { message: await response.text() };
 
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/me') {
+    if (
+      response.status === 401 &&
+      !['/auth/login', '/auth/me', '/auth/refresh'].includes(path)
+    ) {
       window.dispatchEvent(new CustomEvent('absensi:unauthorized'));
     }
     const error = new Error(data.message || 'Permintaan gagal. Silakan coba lagi.');

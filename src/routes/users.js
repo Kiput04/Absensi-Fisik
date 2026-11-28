@@ -122,6 +122,7 @@ router.patch('/:id', (req, res) => {
 
   const credentialsChanged = !active || (typeof password === 'string' && password !== '');
   const increment = credentialsChanged ? ', token_version = token_version + 1' : '';
+  if (credentialsChanged) run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
 
   if (typeof password === 'string' && password !== '') {
     run(
