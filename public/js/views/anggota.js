@@ -3,6 +3,7 @@ import {
   escapeHtml,
   formatDate,
   formatTime,
+  formatFileSize,
   statusBadge,
   showToast,
   emptyState,
@@ -267,7 +268,7 @@ export async function renderRiwayat(container) {
             <select id="excuse-status" name="status"><option value="izin">Izin</option><option value="sakit">Sakit</option></select>
             <label for="excuse-note">Alasan</label>
             <textarea id="excuse-note" name="note" rows="3" maxlength="500" placeholder="Contoh: demam, acara keluarga"></textarea>
-            <label for="excuse-proof">Foto bukti (opsional, maks. 500 KB)</label>
+            <label for="excuse-proof">Foto bukti (opsional, maks. 3 MB)</label>
             <input id="excuse-proof" name="proof" type="file" accept="image/*" />
             <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Kirim Keterangan</button>
               <button class="btn btn-ghost btn-sm" type="button" id="cancel-excuse">Batal</button></div>
@@ -314,7 +315,7 @@ export async function renderGaleri(container) {
                   .map(
                     (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
                       <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
-                      <small>${Math.round(proof.file_size / 1024)} KB</small>
+                      <small>${formatFileSize(proof.file_size)}</small>
                     </a>`
                   )
                   .join('')}</div>

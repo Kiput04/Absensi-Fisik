@@ -4,7 +4,7 @@ Aplikasi web absensi latihan fisik untuk tiga peran:
 
 | Peran | Fitur utama |
 | --- | --- |
-| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 500 KB/foto), menutup sesi, mengelola akun anggota/pembina. |
+| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 3 MB/foto), menutup sesi, mengelola akun anggota/pembina. |
 | **Anggota (siswa)** | Absen via QR (atau token manual), mengajukan izin/sakit disertai foto bukti, melihat status & persentase kehadiran, melihat foto latihan. |
 | **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan & foto ketidakhadiran, rekap kehadiran, dan foto bukti latihan. |
 
@@ -43,10 +43,11 @@ Untuk development dengan auto-restart: `npm run dev`.
 ## Aturan penting
 
 - QR **berubah setiap sesi** dan dapat diperbarui kapan saja melalui tombol **Perbarui QR** (QR lama langsung tidak berlaku).
-- Foto dibatasi **maksimal 500 KB per file**, format gambar, maksimal 10 foto per pengiriman.
+- Foto dibatasi **maksimal 3 MB per file**, format gambar, maksimal 10 foto per pengiriman.
 - Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah.
 - Persentase kehadiran dihitung dari `hadir ÷ sesi selesai × 100`. Sesi selesai tanpa catatan absen dihitung sebagai **alfa**.
 - Status **alfa** hanya dapat ditentukan admin (atau otomatis bila tidak ada absen).
+- Admin dapat menghapus akun lewat menu **Ubah → Hapus Akun**. Akun sendiri dan admin aktif terakhir tidak dapat dihapus; data absen/foto akun yang dihapus ikut dibersihkan.
 - Semua berkas tersimpan di folder `uploads/`, database di `data/absensi.db`.
 
 ## Konfigurasi (opsional)

@@ -63,21 +63,32 @@ document.getElementById('nav').addEventListener('click', (event) => {
   if (button && state.user) navigate(button.dataset.view);
 });
 
+let navigationId = 0;
+
 function navigate(key) {
   const def = VIEWS[state.user.role].find((item) => item.key === key);
   if (!def) return;
 
+  const id = ++navigationId;
   document.querySelectorAll('.nav-item').forEach((button) => {
     button.classList.toggle('active', button.dataset.view === key);
   });
 
   cleanupCamera();
   const content = document.getElementById('content');
-  content.innerHTML = '<div class="loading">Memuat data…</div>';
-  Promise.resolve(def.render(content, state.user)).catch((error) => {
-    content.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message)}</p></div>`;
-    showToast(error.message, 'error');
-  });
+  // Root baru membuat render yang masih berjalan tidak bisa menimpa halaman baru.
+  const root = document.createElement('div');
+  root.className = 'view-root';
+  root.innerHTML = '<div class="loading">Memuat data…</div>';
+  content.replaceChildren(root);
+
+  Promise.resolve()
+    .then(() => def.render(root, state.user))
+    .catch((error) => {
+      if (id !== navigationId || !root.isConnected) return;
+      root.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message)}</p></div>`;
+      showToast(error.message, 'error');
+    });
 }
 
 loginForm.addEventListener('submit', async (event) => {
@@ -107,6 +118,7 @@ loginForm.addEventListener('submit', async (event) => {
 document.getElementById('logout-btn').addEventListener('click', async () => {
   await api('/auth/logout', { method: 'POST' }).catch(() => {});
   cleanupCamera();
+  navigationId++;
   state.user = null;
   appScreen.classList.add('hidden');
   loginScreen.classList.remove('hidden');

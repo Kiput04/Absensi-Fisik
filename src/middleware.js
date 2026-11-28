@@ -81,7 +81,7 @@ const uploader = multer({
 /** Upload 1 foto bukti izin/sakit. */
 export const uploadExcusePhoto = uploader.single('proof');
 
-/** Upload beberapa foto bukti latihan (maks. 10 foto, tiap foto maks. 500 KB). */
+/** Upload beberapa foto bukti latihan (maks. 10 foto, tiap foto maks. 3 MB). */
 export const uploadTrainingPhotos = uploader.array('photos', MAX_PHOTOS_PER_UPLOAD);
 
 /** Terjemahkan error multer menjadi respons API yang mudah dipahami. */
@@ -89,7 +89,7 @@ export function handleUploadError(err, _req, res, next) {
   if (!err) return next();
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({
-      message: `Ukuran foto melebihi batas ${Math.round(MAX_PHOTO_SIZE / 1024)} KB per foto.`,
+      message: `Ukuran foto melebihi batas ${(MAX_PHOTO_SIZE / (1024 * 1024)).toFixed(0)} MB per foto.`,
     });
   }
   if (err.code === 'LIMIT_FILE_COUNT') {

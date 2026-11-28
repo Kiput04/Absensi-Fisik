@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { all, one, run, insertedId } from '../db.js';
+import { db, all, one, run, insertedId } from '../db.js';
 import { hashPassword } from '../security.js';
-import { requireRole } from '../middleware.js';
+import { requireRole, removeUpload } from '../middleware.js';
 
 const router = Router();
 
@@ -143,6 +143,54 @@ router.patch('/:id', (req, res) => {
   }
 
   res.json({ message: 'Data pengguna berhasil diperbarui.' });
+});
+
+/** Hapus akun beserta data terkait. Akun sendiri dan admin terakhir tidak boleh dihapus. */
+router.delete('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ message: 'Akun tidak valid.' });
+  }
+  const user = one('SELECT * FROM users WHERE id = ?', id);
+  if (!user) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
+  if (user.id === req.user.id) {
+    return res.status(400).json({ message: 'Anda tidak dapat menghapus akun sendiri.' });
+  }
+  if (user.role === 'admin') {
+    const activeAdmins = one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1").n;
+    if (activeAdmins <= 1) {
+      return res.status(400).json({ message: 'Minimal harus ada satu admin aktif.' });
+    }
+  }
+
+  const files = new Set();
+  for (const row of all('SELECT proof_path FROM attendance WHERE member_id = ? AND proof_path IS NOT NULL', id)) {
+    files.add(row.proof_path);
+  }
+  for (const row of all('SELECT file_path FROM training_proofs WHERE uploaded_by = ?', id)) {
+    files.add(row.file_path);
+  }
+
+  db.exec('BEGIN');
+  try {
+    // Lepaskan referensi sebelum menghapus agar foreign key tidak menghalangi.
+    run('UPDATE sessions SET created_by = ? WHERE created_by = ?', req.user.id, id);
+    run('UPDATE attendance SET recorded_by = ? WHERE recorded_by = ?', req.user.id, id);
+    run('UPDATE attendance SET declined_by = ? WHERE declined_by = ?', req.user.id, id);
+    run('UPDATE training_proofs SET uploaded_by = ? WHERE uploaded_by = ?', req.user.id, id);
+    run('DELETE FROM users WHERE id = ?', id);
+    db.exec('COMMIT');
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // abaikan bila transaksi sudah selesai
+    }
+    throw error;
+  }
+
+  for (const file of files) removeUpload(file);
+  res.json({ message: `Akun ${user.full_name} beserta datanya berhasil dihapus.` });
 });
 
 export default router;

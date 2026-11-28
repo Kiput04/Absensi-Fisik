@@ -1,4 +1,4 @@
-import { api, escapeHtml, formatDate, formatTime, statusBadge, emptyState } from '../core.js';
+import { api, escapeHtml, formatDate, formatTime, formatFileSize, statusBadge, emptyState } from '../core.js';
 
 async function loadChildren() {
   const { users } = await api('/auth/users');
@@ -141,7 +141,7 @@ export async function renderGaleri(container) {
                   .map(
                     (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
                       <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
-                      <small>${Math.round(proof.file_size / 1024)} KB</small>
+                      <small>${formatFileSize(proof.file_size)}</small>
                     </a>`
                   )
                   .join('')}</div>

@@ -65,6 +65,12 @@ export function statusBadge(status) {
   return `<span class="badge badge-${escapeHtml(className)}">${escapeHtml(STATUS_LABEL[key] || key)}</span>`;
 }
 
+export function formatFileSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.round(size / 1024)} KB`;
+}
+
 export function showToast(message, type = 'success') {
   const toast = document.getElementById('toast');
   if (!toast) return;

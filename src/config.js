@@ -29,7 +29,7 @@ if (publicOrigin) {
 }
 export const PUBLIC_ORIGIN = publicOrigin;
 export const DB_PATH = path.join(DATA_DIR, 'absensi.db');
-export const MAX_PHOTO_SIZE = 500 * 1024; // 500 KB per foto
+export const MAX_PHOTO_SIZE = 3 * 1024 * 1024; // 3 MB per foto
 export const MAX_PHOTOS_PER_UPLOAD = 10;
 export const SESSION_DAYS = 7;
 

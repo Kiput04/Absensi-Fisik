@@ -1,8 +1,20 @@
-import { api, escapeHtml, formatDate, formatTime, formatDateTime, statusBadge, showToast, emptyState } from '../core.js';
+import {
+  api,
+  escapeHtml,
+  formatDate,
+  formatTime,
+  formatDateTime,
+  formatFileSize,
+  statusBadge,
+  showToast,
+  emptyState,
+} from '../core.js';
 
 let selectedSessionId = null;
 let lastSelectedId = null;
 let attendanceFilter = 'all';
+let sessionsSeq = 0;
+let detailSeq = 0;
 
 function today() {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -55,7 +67,9 @@ export async function renderDashboard(container) {
 }
 
 export async function renderSessions(container) {
+  const seq = ++sessionsSeq;
   const [{ sessions }, { users }] = await Promise.all([api('/sessions'), api('/users')]);
+  if (seq !== sessionsSeq || !container.isConnected) return;
   const members = users.filter((user) => user.role === 'anggota' && user.is_active);
   if (!selectedSessionId || !sessions.some((s) => s.id === selectedSessionId)) {
     selectedSessionId = sessions[0]?.id || null;
@@ -148,10 +162,13 @@ export async function renderSessions(container) {
 }
 
 async function renderDetail(container, sessionId, members) {
+  const seq = ++detailSeq;
   const panel = container.querySelector('#detail-panel');
+  if (!panel?.isConnected) return;
   panel.innerHTML = '<div class="loading">Memuat detail sesi…</div>';
 
   const [{ session }, qr] = await Promise.all([api(`/sessions/${sessionId}`), api(`/sessions/${sessionId}/qr`)]);
+  if (seq !== detailSeq || !panel.isConnected || sessionId !== selectedSessionId) return;
   const attendanceMap = new Map(session.attendance.map((row) => [row.member_id, row]));
   const filtered = members.filter((member) => {
     if (attendanceFilter === 'missing') return !attendanceMap.has(member.id) || attendanceMap.get(member.id).status !== 'hadir';
@@ -187,7 +204,6 @@ async function renderDetail(container, sessionId, members) {
             <button class="btn btn-sm" id="regenerate-btn" ${session.status === 'closed' ? 'disabled' : ''}>⟳ Perbarui QR</button>
             <button class="btn btn-sm btn-success" id="close-btn" ${session.status === 'closed' ? 'disabled' : ''}>✔ Tutup Sesi</button>
           </div>
-          <div class="btn-row"><a class="btn btn-sm btn-ghost" href="${escapeHtml(qr.url)}" target="_blank" rel="noopener">Buka halaman QR</a></div>
         </div>
       </div>
     </div>
@@ -242,7 +258,7 @@ async function renderDetail(container, sessionId, members) {
 
     <div class="card">
       <h3>Bukti foto latihan</h3>
-      <p class="hint">Setiap foto maksimal 500 KB. Unggah minimal 1 foto sebelum menutup sesi.</p>
+      <p class="hint">Setiap foto maksimal 3 MB. Unggah minimal 1 foto sebelum menutup sesi.</p>
       <form id="proof-form" class="upload-form">
         <input type="file" id="proof-files" name="photos" accept="image/*" multiple required />
         <input type="text" id="proof-note" name="note" placeholder="Catatan (opsional)" />
@@ -258,7 +274,7 @@ async function renderDetail(container, sessionId, members) {
                 <a href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
                   <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan" />
                 </a>
-                <small>${Math.round(proof.file_size / 1024)} KB</small>
+                <small>${formatFileSize(proof.file_size)}</small>
                 <button class="btn btn-sm btn-danger" data-delete-proof="${proof.id}">Hapus</button>
               </div>`
               )
@@ -356,7 +372,7 @@ async function renderDetail(container, sessionId, members) {
   });
 }
 
-export async function renderUsers(container) {
+export async function renderUsers(container, currentUser) {
   const { users } = await api('/users');
   const pembina = users.filter((user) => user.role === 'pembina');
 
@@ -430,7 +446,7 @@ export async function renderUsers(container) {
         },
       });
       showToast(data.message);
-      renderUsers(container);
+      await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
     } catch (error) {
       showToast(error.message, 'error');
     }
@@ -455,12 +471,32 @@ export async function renderUsers(container) {
             <label class="checkbox"><input type="checkbox" id="edit_active" ${user.is_active ? 'checked' : ''} /> Akun aktif</label>
             <label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
             <input id="edit_password" type="password" minlength="6" />
-            <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Simpan</button><button class="btn btn-ghost btn-sm" type="button" id="cancel-edit">Batal</button></div>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" type="submit">Simpan</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="cancel-edit">Batal</button>
+              ${
+                user.id !== currentUser?.id
+                  ? '<button class="btn btn-danger btn-sm" type="button" id="delete-user">Hapus Akun</button>'
+                  : ''
+              }
+            </div>
           </form>
         </div>`;
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
       box.querySelector('#cancel-edit').addEventListener('click', () => (box.innerHTML = ''));
+      box.querySelector('#delete-user')?.addEventListener('click', async () => {
+        const ok = window.confirm(`Hapus akun "${user.full_name}"? Absen dan foto bukti milik akun ini ikut dihapus.`);
+        if (!ok) return;
+        try {
+          const data = await api(`/users/${user.id}`, { method: 'DELETE' });
+          showToast(data.message);
+          box.innerHTML = '';
+          await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
+        } catch (error) {
+          showToast(error.message, 'error');
+        }
+      });
       box.querySelector('#edit-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         try {
@@ -474,7 +510,7 @@ export async function renderUsers(container) {
             },
           });
           showToast(data.message);
-          renderUsers(container);
+          await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
         } catch (error) {
           showToast(error.message, 'error');
         }
