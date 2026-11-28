@@ -144,7 +144,7 @@ export async function renderSessions(container) {
       showToast(data.message);
       await renderSessions(container);
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message);
     }
   });
 
@@ -152,8 +152,10 @@ export async function renderSessions(container) {
     const select = async () => {
       selectedSessionId = Number(item.dataset.session);
       attendanceFilter = 'all';
+      const detail = container.querySelector('#detail-panel');
+      if (detail) detail.innerHTML = '<div class="loading">Menunggu sesi…</div>';
       await renderSessions(container).catch((error) => {
-        if (error.status !== 401) showToast(error.message, 'error');
+        if (error.status !== 401) showToast('Menunggu sesi. Silakan coba lagi.');
       });
     };
     item.addEventListener('click', (event) => {
@@ -177,17 +179,17 @@ export async function renderSessions(container) {
         showToast(data.message);
         if (selectedSessionId === id) selectedSessionId = null;
         await renderSessions(container).catch((error) => {
-          if (error.status !== 401) showToast(error.message, 'error');
+          if (error.status !== 401) showToast('Menunggu sesi. Silakan coba lagi.');
         });
       } catch (error) {
-        showToast(error.message, 'error');
+        showToast(error.message);
       }
     });
   });
 
   if (selectedSessionId) {
     await renderDetail(container, selectedSessionId, members).catch((error) => {
-      if (error.status !== 401) showToast(error.message, 'error');
+      if (error.status !== 401) showToast('Menunggu sesi. Silakan coba lagi.');
     });
   }
   else container.querySelector('#detail-panel').innerHTML = emptyState('Pilih atau buat sesi terlebih dahulu.');
@@ -197,7 +199,7 @@ async function renderDetail(container, sessionId, members) {
   const seq = ++detailSeq;
   const panel = container.querySelector('#detail-panel');
   if (!panel?.isConnected) return;
-  panel.innerHTML = '<div class="loading">Memuat detail sesi…</div>';
+  panel.innerHTML = '<div class="loading">Menunggu sesi…</div>';
 
   const [{ session }, qr, { users }] = await Promise.all([
     api(`/sessions/${sessionId}`),
@@ -340,9 +342,9 @@ async function renderDetail(container, sessionId, members) {
     try {
       const data = await api(`/sessions/${sessionId}/regenerate-qr`, { method: 'POST' });
       showToast(data.message);
-      await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+      await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message);
     }
   });
 
@@ -352,16 +354,16 @@ async function renderDetail(container, sessionId, members) {
       const data = await api(`/sessions/${sessionId}/close`, { method: 'POST' });
       showToast(data.message);
       await renderSessions(container).catch((error) => {
-        if (error.status !== 401) showToast(error.message, 'error');
+        if (error.status !== 401) showToast('Menunggu sesi. Silakan coba lagi.');
       });
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message);
     }
   });
 
   panel.querySelector('#attendance-filter').addEventListener('change', async (event) => {
     attendanceFilter = event.target.value;
-    await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+    await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
   });
 
   panel.querySelectorAll('[data-save]').forEach((button) => {
@@ -374,9 +376,9 @@ async function renderDetail(container, sessionId, members) {
           body: { member_id: Number(memberId), status },
         });
         showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
       } catch (error) {
-        showToast(error.message, 'error');
+        showToast(error.message);
       }
     });
   });
@@ -390,9 +392,9 @@ async function renderDetail(container, sessionId, members) {
           body: { member_id: Number(button.dataset.decline) },
         });
         showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
       } catch (error) {
-        showToast(error.message, 'error');
+        showToast(error.message);
       }
     });
   });
@@ -400,7 +402,7 @@ async function renderDetail(container, sessionId, members) {
   panel.querySelector('#proof-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const files = panel.querySelector('#proof-files').files;
-    if (!files.length) return showToast('Pilih foto terlebih dahulu.', 'error');
+    if (!files.length) return showToast('Pilih foto terlebih dahulu.');
     const body = new FormData();
     for (const file of files) body.append('photos', file);
     body.append('note', panel.querySelector('#proof-note').value);
@@ -411,9 +413,9 @@ async function renderDetail(container, sessionId, members) {
     try {
       const data = await api(`/proofs/training/${sessionId}`, { method: 'POST', body, form: true });
       showToast(data.message);
-      await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+      await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message);
     }
   });
 
@@ -428,9 +430,9 @@ async function renderDetail(container, sessionId, members) {
           body: { pembina_ids: ids },
         });
         showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
       } catch (error) {
-        showToast(error.message, 'error');
+        showToast(error.message);
       }
     });
   });
@@ -441,9 +443,9 @@ async function renderDetail(container, sessionId, members) {
       try {
         const data = await api(`/proofs/training/${button.dataset.deleteProof}`, { method: 'DELETE' });
         showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message, 'error'));
+        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
       } catch (error) {
-        showToast(error.message, 'error');
+        showToast(error.message);
       }
     });
   });
@@ -523,9 +525,9 @@ export async function renderUsers(container, currentUser) {
         },
       });
       showToast(data.message);
-      await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
+      await renderUsers(container, currentUser).catch((error) => showToast(error.message));
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message);
     }
   });
 
@@ -569,9 +571,9 @@ export async function renderUsers(container, currentUser) {
           const data = await api(`/users/${user.id}`, { method: 'DELETE' });
           showToast(data.message);
           box.innerHTML = '';
-          await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
+          await renderUsers(container, currentUser).catch((error) => showToast(error.message));
         } catch (error) {
-          showToast(error.message, 'error');
+          showToast(error.message);
         }
       });
       box.querySelector('#edit-form').addEventListener('submit', async (event) => {
@@ -587,9 +589,9 @@ export async function renderUsers(container, currentUser) {
             },
           });
           showToast(data.message);
-          await renderUsers(container, currentUser).catch((error) => showToast(error.message, 'error'));
+          await renderUsers(container, currentUser).catch((error) => showToast(error.message));
         } catch (error) {
-          showToast(error.message, 'error');
+          showToast(error.message);
         }
       });
     });

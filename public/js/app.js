@@ -114,7 +114,7 @@ function navigate(key) {
   // Root baru membuat render yang masih berjalan tidak bisa menimpa halaman baru.
   const root = document.createElement('div');
   root.className = 'view-root';
-  root.innerHTML = '<div class="loading">Memuat data…</div>';
+  root.innerHTML = `<div class="loading">${key === 'sessions' ? 'Menunggu sesi…' : 'Memuat data…'}</div>`;
   content.replaceChildren(root);
 
   Promise.resolve()
