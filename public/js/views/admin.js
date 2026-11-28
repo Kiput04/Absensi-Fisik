@@ -151,12 +151,16 @@ export async function renderSessions(container) {
     button.addEventListener('click', async () => {
       selectedSessionId = Number(button.dataset.session);
       attendanceFilter = 'all';
-      await renderSessions(container).catch((error) => showToast(error.message, 'error'));
+      await renderSessions(container).catch((error) => {
+        if (error.status !== 401) showToast(error.message, 'error');
+      });
     });
   });
 
   if (selectedSessionId) {
-    await renderDetail(container, selectedSessionId, members).catch((error) => showToast(error.message, 'error'));
+    await renderDetail(container, selectedSessionId, members).catch((error) => {
+      if (error.status !== 401) showToast(error.message, 'error');
+    });
   }
   else container.querySelector('#detail-panel').innerHTML = emptyState('Pilih atau buat sesi terlebih dahulu.');
 }
@@ -324,7 +328,9 @@ async function renderDetail(container, sessionId, members) {
     try {
       const data = await api(`/sessions/${sessionId}/close`, { method: 'POST' });
       showToast(data.message);
-      await renderSessions(container).catch((error) => showToast(error.message, 'error'));
+      await renderSessions(container).catch((error) => {
+        if (error.status !== 401) showToast(error.message, 'error');
+      });
     } catch (error) {
       showToast(error.message, 'error');
     }

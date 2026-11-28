@@ -2,12 +2,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import multer from 'multer';
-import { all, one } from './db.js';
-import { COOKIE_NAME, parseCookies, readSessionToken } from './security.js';
+import { all, one, run } from './db.js';
+import { COOKIE_NAME, parseCookies, readSessionToken, setSessionCookie } from './security.js';
 import { MAX_PHOTO_SIZE, MAX_PHOTOS_PER_UPLOAD, UPLOAD_DIR } from './config.js';
 
-export function attachUser(req, _res, next) {
+export function attachUser(req, res, next) {
   req.user = null;
+  req.sessionPayload = null;
   try {
     const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
     const payload = readSessionToken(token);
@@ -18,14 +19,29 @@ export function attachUser(req, _res, next) {
        FROM users WHERE id = ?`,
       payload.uid
     );
-    // Token lama otomatis tidak berlaku setelah password diubah / logout.
-    if (user && user.is_active && Number(payload.ver || 0) === Number(user.token_version || 0)) {
+    // Token lama otomatis tidak berlaku setelah password diubah / logout perangkat.
+    const revoked = payload.jti && one('SELECT jti FROM revoked_sessions WHERE jti = ?', payload.jti);
+    if (user && user.is_active && !revoked && Number(payload.ver || 0) === Number(user.token_version || 0)) {
       req.user = user;
+      req.sessionPayload = payload;
+      // Perpanjang sekali sehari (bukan tiap request) agar tidak ada perlombaan
+      // Set-Cookie saat banyak request API/static dikirim bersamaan.
+      const age = Date.now() - Number(payload.iat || 0);
+      if (req.path.startsWith('/api/') && age > 24 * 60 * 60 * 1000) {
+        setSessionCookie(res, user, payload.jti);
+      }
     }
   } catch (error) {
     console.warn('Cookie sesi tidak valid:', error.message);
   }
   next();
+}
+
+/** Cabut hanya token yang dipakai saat ini, bukan semua perangkat. */
+export function revokeSessionToken(payload) {
+  if (!payload?.jti) return;
+  run('INSERT OR REPLACE INTO revoked_sessions (jti, exp) VALUES (?, ?)', payload.jti, Number(payload.exp) || Date.now());
+  run('DELETE FROM revoked_sessions WHERE exp < ?', Date.now());
 }
 
 export function requireAuth(req, res, next) {

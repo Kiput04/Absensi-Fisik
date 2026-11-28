@@ -1,23 +1,9 @@
 import { Router } from 'express';
 import { all, one, run } from '../db.js';
-import { COOKIE_NAME, createSessionToken, hashPassword, verifyPassword } from '../security.js';
-import { requireAuth } from '../middleware.js';
-import { SESSION_DAYS, PUBLIC_ORIGIN } from '../config.js';
+import { hashPassword, verifyPassword, setSessionCookie, clearSessionCookie } from '../security.js';
+import { requireAuth, revokeSessionToken } from '../middleware.js';
 
 const router = Router();
-
-const secureCookie =
-  process.env.COOKIE_SECURE === 'true' ||
-  process.env.NODE_ENV === 'production' ||
-  String(PUBLIC_ORIGIN || '').startsWith('https:');
-
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: 'lax',
-  secure: secureCookie,
-  maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
-  path: '/',
-};
 
 // Hash tiruan agar waktu verifikasi tidak membocorkan keberadaan username.
 const DUMMY_HASH = hashPassword('pengguna-tidak-ada');
@@ -64,7 +50,7 @@ router.post('/login', (req, res) => {
   }
 
   failedLogins.delete(key);
-  res.cookie(COOKIE_NAME, createSessionToken(user.id, user.token_version || 0), cookieOptions);
+  setSessionCookie(res, user);
   res.json({
     user: {
       id: user.id,
@@ -77,9 +63,9 @@ router.post('/login', (req, res) => {
 });
 
 router.post('/logout', requireAuth, (req, res) => {
-  // Cabut semua token lama milik pengguna yang sedang logout.
-  run('UPDATE users SET token_version = token_version + 1 WHERE id = ?', req.user.id);
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+  // Hanya perangkat/tab ini yang logout; tab lain tidak ikut terlempar.
+  revokeSessionToken(req.sessionPayload);
+  clearSessionCookie(res);
   res.json({ ok: true });
 });
 
@@ -101,7 +87,7 @@ router.post('/change-password', requireAuth, (req, res) => {
   }
 
   run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', hashPassword(next), req.user.id);
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+  clearSessionCookie(res);
   res.json({ message: 'Password berhasil diubah. Silakan login kembali.', relogin: true });
 });
 

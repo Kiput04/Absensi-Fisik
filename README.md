@@ -42,6 +42,7 @@ Untuk development dengan auto-restart: `npm run dev`.
 
 ## Aturan penting
 
+- Login berlaku **30 hari** dan otomatis diperpanjang saat dipakai. Tombol **Keluar** hanya mencabut perangkat/tab yang bersangkutan, jadi tab lain tidak ikut logout. Jika sesi benar-benar habis, aplikasi kembali ke halaman masuk tanpa pesan error.
 - QR **berubah setiap sesi** dan dapat diperbarui kapan saja melalui tombol **Perbarui QR** (QR lama langsung tidak berlaku).
 - Foto dibatasi **maksimal 3 MB per file**, format gambar, maksimal 10 foto per pengiriman.
 - Setiap foto latihan ditujukan langsung ke pembina tertentu (mis. satu foto untuk Baskoro, satu foto untuk Agus). Pembina hanya melihat fotonya sendiri; foto tanpa tujuan hanya tampil di admin. Tujuan bisa diubah kapan saja, termasuk setelah sesi ditutup.

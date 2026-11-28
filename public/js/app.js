@@ -57,6 +57,21 @@ function showApp(user) {
   navigate(VIEWS[user.role][0].key);
 }
 
+function goToLogin() {
+  cleanupCamera();
+  navigationId++;
+  state.user = null;
+  appScreen.classList.add('hidden');
+  loginScreen.classList.remove('hidden');
+  loginError.classList.add('hidden');
+  loginForm.reset();
+}
+
+// Sesi berakhir: kembali ke halaman masuk dengan tenang, tanpa pesan merah.
+window.addEventListener('absensi:unauthorized', () => {
+  if (state.user) goToLogin();
+});
+
 // Pasang sekali saat modul dimuat agar tidak menumpuk setelah logout/login ulang.
 document.getElementById('nav').addEventListener('click', (event) => {
   const button = event.target.closest('[data-view]');
@@ -85,9 +100,12 @@ function navigate(key) {
   Promise.resolve()
     .then(() => def.render(root, state.user))
     .catch((error) => {
-      if (id !== navigationId || !root.isConnected) return;
-      root.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message)}</p></div>`;
-      showToast(error.message, 'error');
+      if (id !== navigationId || !root.isConnected || error.status === 401) return;
+      const detail = error.status >= 500 ? 'Server sedang sibuk. Silakan coba lagi.' : error.message;
+      root.innerHTML = `<div class="card"><h3>Halaman belum dapat dimuat</h3>
+        <p class="muted">${escapeHtml(detail)}</p>
+        <button class="btn btn-sm" type="button" data-retry>Coba lagi</button></div>`;
+      root.querySelector('[data-retry]')?.addEventListener('click', () => navigate(key));
     });
 }
 
@@ -117,14 +135,9 @@ loginForm.addEventListener('submit', async (event) => {
 
 document.getElementById('logout-btn').addEventListener('click', async () => {
   await api('/auth/logout', { method: 'POST' }).catch(() => {});
-  cleanupCamera();
-  navigationId++;
-  state.user = null;
-  appScreen.classList.add('hidden');
-  loginScreen.classList.remove('hidden');
-  loginForm.reset();
+  goToLogin();
 });
 
 api('/auth/me')
   .then((data) => showApp(data.user))
-  .catch(() => loginScreen.classList.remove('hidden'));
+  .catch(() => goToLogin());

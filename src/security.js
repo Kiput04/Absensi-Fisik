@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { SESSION_SECRET, SESSION_DAYS } from './config.js';
+import { SESSION_SECRET, SESSION_DAYS, PUBLIC_ORIGIN } from './config.js';
 
 /** Hash password memakai scrypt (bawaan Node, tanpa dependensi tambahan). */
 export function hashPassword(password) {
@@ -30,13 +30,15 @@ function sign(data) {
 }
 
 /** Cookie sesi berisi payload bertanda tangan HMAC (tidak bisa dimodifikasi user). */
-export function createSessionToken(userId, tokenVersion = 0) {
+export function createSessionToken(userId, tokenVersion = 0, jti = crypto.randomBytes(16).toString('hex')) {
+  const now = Date.now();
   const payload = base64url(
     JSON.stringify({
       uid: userId,
       ver: tokenVersion,
-      iat: Date.now(),
-      exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+      jti,
+      iat: now,
+      exp: now + SESSION_DAYS * 24 * 60 * 60 * 1000,
     })
   );
   return `${payload}.${sign(payload)}`;
@@ -78,3 +80,28 @@ export function parseCookies(header = '') {
 }
 
 export const COOKIE_NAME = 'absensi_session';
+
+const secureCookie =
+  process.env.COOKIE_SECURE === 'true' ||
+  process.env.NODE_ENV === 'production' ||
+  String(PUBLIC_ORIGIN || '').startsWith('https:');
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: secureCookie,
+  path: '/',
+};
+
+/** Pasang cookie sesi. `jti` dipertahankan saat perpanjangan agar logout perangkat tetap konsisten. */
+export function setSessionCookie(res, user, jti) {
+  res.cookie(
+    COOKIE_NAME,
+    createSessionToken(user.id, user.token_version || 0, jti),
+    { ...cookieOptions, maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000 }
+  );
+}
+
+export function clearSessionCookie(res) {
+  res.clearCookie(COOKIE_NAME, cookieOptions);
+}
