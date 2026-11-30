@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import arcjet, { detectBot, shield, slidingWindow } from '@arcjet/node';
 import { PUBLIC_DIR } from './config.js';
-import './db.js';
+import { DB_DRIVER } from './db.js';
 import { attachUser, errorHandler } from './middleware.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
@@ -150,7 +150,9 @@ app.use(express.urlencoded({ extended: false }));
 app.use('/api/auth', localAuthLimiter, (req, res, next) => protectWith(ajAuth, req, res, next));
 app.use(attachUser);
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', (_req, res) =>
+  res.json({ ok: true, database: DB_DRIVER, security: arcjetKey ? 'arcjet' : 'local' })
+);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/sessions', sessionRoutes);
