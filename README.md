@@ -58,9 +58,11 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 
 | Variabel | Keterangan | Default |
 | --- | --- | --- |
-| `PORT` | Port server | `3000` |
-| `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `http://192.168.1.10:3000` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost` |
-| `SESSION_SECRET` | Kunci penandatanganan cookie sesi | dibuat otomatis di `data/secret.key` |
+| `PORT` | Port server (local) | `3000` |
+| `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
+| `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
+| `ABSENSI_DATA_DIR` | Folder database (opsional, untuk mengubah lokasi default) | `data/` di local, `/tmp/absensi-fisik/data` di Vercel |
+| `ABSENSI_UPLOAD_DIR` | Folder foto (opsional, untuk mengubah lokasi default) | `uploads/` di local, `/tmp/absensi-fisik/uploads` di Vercel |
 
 ### Agar QR bisa dipindai ponsel
 
@@ -82,11 +84,32 @@ $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 
 Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
+## Deploy ke Vercel (mode uji coba)
+
+Proyek ini bisa di-deploy ke Vercel tanpa mengubah cara menjalankannya di lokal.
+
+1. Impor repository GitHub ke Vercel. Biarkan **Root Directory** pada folder proyek (yang berisi `package.json`), dan **Framework Preset** = *Other*. Tidak perlu build command khusus.
+2. Tambahkan environment variable di Project Settings → Environment Variables:
+   - `PUBLIC_ORIGIN` = `https://<nama-project>.vercel.app` (atau domain custom kamu). Ini dipakai sebagai alamat di QR.
+   - `SESSION_SECRET` = string acak minimal 32 karakter, misalnya hasil dari `openssl rand -hex 32`. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
+3. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express.
+
+**Batasan penting:** Vercel Functions bersifat stateless dan filesystem-nya read-only. Aplikasi otomatis memakai `/tmp` untuk database dan foto saat variabel `VERCEL` terdeteksi, jadi **data & foto bisa hilang kapan saja** ketika function di-restart atau scale ke instance lain. Akun admin awal (`admin` / `admin123`) juga akan dibuat ulang setelah data hilang. Mode ini cocok untuk mencoba deploy, **belum untuk penggunaan serius**. Untuk produksi, database dan foto perlu dipindah ke layanan eksternal (mis. Postgres + object storage).
+
+Catatan lain:
+
+- Aplikasi memakai modul `node:sqlite`, jadi pastikan Node.js deployment minimal 22.5 (Vercel default saat ini: 24.x).
+- Vercel membatasi ukuran body request sekitar **4,5 MB**. Foto 3 MB masih muat kalau diunggah satu per satu; mengirim banyak foto sekaligus bisa ditolak Vercel sebelum sampai ke aplikasi. Untuk sementara, pilih satu foto per pengiriman.
+- Karena tiap instance punya `/tmp` sendiri, foto yang diunggah di satu instance belum tentu bisa dibuka jika request berikutnya dilayani instance lain. Ini bagian dari batasan mode uji coba di atas.
+
 ## Struktur proyek
 
 ```text
-server.js
+server.js          entry point lokal (npm start / npm run dev)
+api/index.js       entry point Vercel Functions
+vercel.json        rewrite semua request ke Express + sertakan folder public/
 src/
+  app.js           inisialisasi Express & rute API (dipakai lokal dan Vercel)
   config.js        konfigurasi path, batas ukuran foto, kunci sesi
   db.js            skema SQLite & akun admin awal
   security.js      hash password (scrypt) dan cookie bertanda tangan

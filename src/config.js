@@ -1,14 +1,26 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const ROOT = path.resolve(here, '..');
+// Saat di-bundle untuk serverless, lokasi file modul bisa berubah. Vercel
+// menjalankan function dengan cwd = direktori bundle tempat public/ disertakan.
+export const ROOT = process.env.VERCEL ? process.cwd() : path.resolve(here, '..');
 export const PUBLIC_DIR = path.join(ROOT, 'public');
-export const DATA_DIR = path.join(ROOT, 'data');
-export const UPLOAD_DIR = path.join(ROOT, 'uploads');
+
+// Vercel hanya mengizinkan tulis ke /tmp. Folder proyek (tempat kode
+// disimpan) bersifat read-only, jadi database & foto dipindahkan ke /tmp
+// saat aplikasi berjalan sebagai serverless function.
+const isServerless = Boolean(process.env.VERCEL);
+const runtimeRoot = isServerless ? path.join(os.tmpdir(), 'absensi-fisik') : ROOT;
+const runtimeDir = (envName, fallback) =>
+  process.env[envName] ? path.resolve(process.env[envName]) : path.join(runtimeRoot, fallback);
+
+export const DATA_DIR = runtimeDir('ABSENSI_DATA_DIR', 'data');
+export const UPLOAD_DIR = runtimeDir('ABSENSI_UPLOAD_DIR', 'uploads');
 
 const portValue = Number(process.env.PORT || 3000);
 export const PORT = Number.isInteger(portValue) && portValue > 0 && portValue <= 65535 ? portValue : 3000;
@@ -57,7 +69,12 @@ if (secretEnv) {
   }
   if (stored.length < 32) {
     stored = crypto.randomBytes(32).toString('hex');
-    fs.writeFileSync(secretFile, stored, { mode: 0o600 });
+    try {
+      fs.writeFileSync(secretFile, stored, { mode: 0o600 });
+    } catch (error) {
+      // Tetap pakai kunci di memori bila folder tidak bisa ditulis.
+      console.warn('Gagal menyimpan secret.key, kunci sesi dibuat ulang saat restart:', error.message);
+    }
   }
   secret = stored;
 }
