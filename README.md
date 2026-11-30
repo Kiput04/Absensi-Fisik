@@ -113,7 +113,9 @@ neon neon-auth domain add https://<domain-atau-project>.vercel.app
 ## Keamanan
 
 - **Local Shield** (`src/local-shield.js`): deteksi pola SQLi/XSS/path traversal, bot otomatis, dan rate limit 300 req/menit per IP (20 untuk auth). Berjalan tanpa akun atau API key eksternal, jadi aplikasi tetap aman walau Arcjet belum aktif.
-- **Arcjet opsional**: cukup isi `ARCJET_KEY` (`ajkey_...`) — Shield, bot detection, dan rate limit cloud langsung aktif tanpa ubah kode. Bila key tidak ada atau layanan Arcjet error, aplikasi otomatis memakai local shield (*fail-open*).
+- **Arcjet opsional**: cukup isi `ARCJET_KEY` (`ajkey_...`) — Shield, bot detection, dan rate limit cloud langsung aktif tanpa ubah kode. Bila key tidak ada atau layanan Arcjet error, aplikasi otomatis memakai local shield (*fail-open*). Key bisa dibuat dengan `arcjet sites create` lalu `arcjet sites get-key`.
+
+Status proteksi saat ini bisa dilihat di `GET /api/health`: `arcjet+local-shield` berarti Arcjet aktif, `local-shield` berarti hanya proteksi lokal.
 - **Helmet + CSP**: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan Content-Security-Policy yang hanya mengizinkan aset same-origin (plus `data:`/`blob:` untuk QR & kamera).
 - **HTTPS wajib** di Vercel. API mobile akan menolak request HTTP dengan 403.
 - **CORS ketat**: origin yang diizinkan adalah host request sendiri + daftar `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN`. Request native tanpa `Origin` diperbolehkan.
