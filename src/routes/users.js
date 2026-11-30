@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { all, one, run, insertedId, withTransaction } from '../db.js';
 import { hashPassword } from '../security.js';
 import { requireRole, removeUpload } from '../middleware.js';
+import { revokeAllMobileTokens } from '../mobile-auth.js';
 
 const router = Router();
 
@@ -122,7 +123,10 @@ router.patch('/:id', async (req, res) => {
 
   const credentialsChanged = !active || (typeof password === 'string' && password !== '');
   const increment = credentialsChanged ? ', token_version = token_version + 1' : '';
-  if (credentialsChanged) await run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
+  if (credentialsChanged) {
+    await run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
+    await revokeAllMobileTokens(id);
+  }
 
   if (typeof password === 'string' && password !== '') {
     await run(

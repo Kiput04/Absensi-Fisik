@@ -61,6 +61,9 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `PORT` | Port server (local) | `3000` |
 | `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
+| `ARCJET_KEY` | API key Arcjet untuk Shield, bot detection, dan rate limit. Kosongkan untuk memakai rate limiter lokal. | kosong |
+| `ALLOWED_ORIGINS` | Daftar origin web yang boleh memanggil API (dipisah koma). Native app tanpa header `Origin` tetap diperbolehkan. | `PUBLIC_ORIGIN` |
+| `FORCE_HTTPS` | Paksa HTTPS di luar Vercel (mis. di belakang reverse proxy sendiri). | `false` |
 | `DATABASE_URL` / `POSTGRES_URL` | Connection string Postgres (Vercel Postgres / Neon). **Isi ini di Vercel untuk data permanen.** | kosong → pakai SQLite lokal / `/tmp` saat di Vercel |
 | `ABSENSI_DATA_DIR` | Folder database SQLite (opsional, hanya saat tanpa `DATABASE_URL`) | `data/` di local, `/tmp/absensi-fisik/data` di Vercel |
 | `ABSENSI_UPLOAD_DIR` | Folder foto (opsional, hanya saat tanpa `DATABASE_URL`) | `uploads/` di local, `/tmp/absensi-fisik/uploads` di Vercel |
@@ -85,6 +88,45 @@ $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 
 Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
+## Keamanan
+
+- **Arcjet** (`@arcjet/node`): Shield (SQLi/XSS/path traversal), deteksi bot, dan rate limit. Pasang `ARCJET_KEY` di Vercel. Tanpa key, aplikasi tetap memakai rate limiter lokal per IP.
+- **Helmet + CSP**: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan Content-Security-Policy yang hanya mengizinkan aset same-origin (plus `data:`/`blob:` untuk QR & kamera).
+- **HTTPS wajib** di Vercel. API mobile akan menolak request HTTP dengan 403.
+- **CORS ketat**: hanya origin di `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN` yang boleh memanggil API dari browser. Request native tanpa `Origin` diperbolehkan.
+- **Upload foto**: tipe MIME dan tanda tangan file (magic bytes) diperiksa, ukuran maksimal 3 MB/file, nama file dihasilkan server.
+- Token disimpan **ter-hash** (SHA-256) di database; tidak ada token mentah yang tersimpan.
+
+## API untuk aplikasi native iOS/Android
+
+Gunakan Bearer token, bukan cookie. Semua endpoint `/api/*` menerima header `Authorization: Bearer <access_token>`.
+
+| Endpoint | Fungsi |
+| --- | --- |
+| `POST /api/auth/mobile/login` | Body `{ username, password }`, header `X-Device-Id`. Mengembalikan `access_token`, `refresh_token`, `expires_in`, `device_id`, `user`. |
+| `POST /api/auth/mobile/refresh` | Body `{ refresh_token }`, header `X-Device-Id`. Memutar token; device beda mencabut semua sesi mobile. |
+| `POST /api/auth/mobile/logout` | Mencabut token perangkat yang sedang dipakai. |
+| `GET /api/auth/me` | Profil user dari token. |
+
+Contoh:
+
+```bash
+curl -X POST https://<domain>/api/auth/mobile/login \
+  -H 'Content-Type: application/json' \
+  -H 'X-Device-Id: 3F7B2A91-...' \
+  -d '{"username":"anggota1","password":"rahasia123"}'
+```
+
+Panduan untuk aplikasi iOS/Android:
+
+- **iOS**: simpan token di **Keychain** (`kSecClassGenericPassword`), bukan `UserDefaults`. Aktifkan *App Transport Security* (default di iOS).
+- **Android**: simpan token di **Android Keystore** melalui `EncryptedSharedPreferences` atau `security-crypto`; jangan di `SharedPreferences` biasa.
+- Hasilkan `device_id` UUID sekali saat install dan simpan di secure storage. Kirim pada login & refresh.
+- `access_token` berlaku 15 menit, `refresh_token` 90 hari. Simpan keduanya terpisah dan hapus saat logout.
+- Gunakan **certificate pinning** (iOS: `TrustKit`/`Alamofire` ServerTrustManager; Android: OkHttp `CertificatePinner`) untuk domain produksi. Simpan pin cadangan agar update sertifikat tidak memutus aplikasi.
+- Jangan log token, password, atau isi `X-Device-Id` di analytics/crash reporter.
+- Kirim refresh token hanya ke `/api/auth/mobile/refresh`, dan hapus token lama segera setelah berhasil diputar.
+
 ## Deploy ke Vercel dengan Postgres
 
 1. Buat database di **Vercel Postgres** atau **Neon**, lalu salin connection string-nya.
@@ -93,6 +135,8 @@ Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC
    - `DATABASE_URL` = connection string Postgres (Vercel Postgres juga menyediakan `POSTGRES_URL`; keduanya didukung).
    - `PUBLIC_ORIGIN` = `https://<nama-project>.vercel.app` (atau domain custom kamu). Ini dipakai sebagai alamat di QR.
    - `SESSION_SECRET` = string acak minimal 32 karakter. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
+   - `ARCJET_KEY` = API key Arcjet (opsional, tapi disarankan).
+   - `ALLOWED_ORIGINS` = origin web yang diizinkan, mis. `https://nama-project.vercel.app`.
 4. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express. Skema tabel dibuat otomatis saat pertama kali dijalankan.
 
 Database dan foto (disimpan sebagai `BYTEA` di tabel `photos`) kini permanen dan shared antar instance. Tanpa `DATABASE_URL`, aplikasi masih bisa dipakai untuk uji coba memakai SQLite di `/tmp`, tetapi datanya bisa hilang saat function restart.
@@ -106,7 +150,7 @@ $env:DATABASE_URL="postgres://..."
 node scripts/migrate-to-postgres.mjs
 ```
 
-Skrip ini menyalin users, sesi, absensi, foto bukti, dan file foto. Secara default ia berhenti bila database tujuan sudah berisi data; set `$env:MIGRATE_FORCE="1"` untuk menimpa. Setelah migrasi, hapus `SESSION_SECRET` lama atau tetap pakai nilai yang sama agar cookie pengguna tidak ter-logout.
+Skrip ini menyalin users, sesi, absensi, foto bukti, dan file foto. Secara default ia berhenti bila database tujuan sudah berisi data; set `$env:MIGRATE_FORCE="1"` untuk menimpa. Setelah migrasi, **tetap pakai nilai `SESSION_SECRET` yang sama** seperti di Vercel agar cookie pengguna yang sudah login tidak ter-logout.
 
 Catatan lain:
 
@@ -116,11 +160,13 @@ Catatan lain:
 ## Struktur proyek
 
 ```text
+.env.example       contoh konfigurasi lingkungan
 server.js          entry point lokal (npm start / npm run dev)
 api/index.js       entry point Vercel Functions
 vercel.json        rewrite semua request ke Express + sertakan folder public/
 src/
-  app.js           inisialisasi Express & rute API (dipakai lokal dan Vercel)
+  app.js           Express + Helmet, CORS, Arcjet, HTTPS enforcement
+  mobile-auth.js   token Bearer untuk iOS/Android + device binding
   config.js        konfigurasi path, batas ukuran foto, kunci sesi
   db.js            adapter Postgres/SQLite, skema & akun admin awal
   security.js      hash password (scrypt) dan cookie bertanda tangan

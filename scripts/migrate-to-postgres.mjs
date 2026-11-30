@@ -109,7 +109,7 @@ const MIME = {
 const summary = {};
 
 await withTransaction(async () => {
-  await run('TRUNCATE TABLE training_proof_pembina, training_proofs, attendance, sessions, refresh_sessions, revoked_sessions, users, photos RESTART IDENTITY CASCADE');
+  await run('TRUNCATE TABLE training_proof_pembina, training_proofs, attendance, sessions, refresh_sessions, revoked_sessions, api_tokens, users, photos RESTART IDENTITY CASCADE');
 
   for (const { name, columns } of tables) {
     const rows = localDb.prepare(`SELECT ${columns.join(', ')} FROM ${name}`).all();

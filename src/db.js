@@ -58,6 +58,20 @@ const SQLITE_SCHEMA = `
     exp        INTEGER NOT NULL
   );
 
+  -- Token untuk aplikasi native iOS/Android (disimpan dalam bentuk hash).
+  CREATE TABLE IF NOT EXISTS api_tokens (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash   TEXT NOT NULL UNIQUE,
+    refresh_hash TEXT NOT NULL UNIQUE,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_id    TEXT NOT NULL,
+    ver          INTEGER NOT NULL,
+    access_exp   INTEGER NOT NULL,
+    refresh_exp  INTEGER NOT NULL,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS sessions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     title         TEXT NOT NULL,
@@ -108,6 +122,7 @@ const SQLITE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
   CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
+  CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
 `;
 
 const POSTGRES_SCHEMA = `
@@ -133,6 +148,20 @@ const POSTGRES_SCHEMA = `
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     ver        INTEGER NOT NULL,
     exp        BIGINT NOT NULL
+  );
+
+  -- Token untuk aplikasi native iOS/Android (disimpan dalam bentuk hash).
+  CREATE TABLE IF NOT EXISTS api_tokens (
+    id           SERIAL PRIMARY KEY,
+    token_hash   TEXT NOT NULL UNIQUE,
+    refresh_hash TEXT NOT NULL UNIQUE,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_id    TEXT NOT NULL,
+    ver          INTEGER NOT NULL,
+    access_exp   BIGINT NOT NULL,
+    refresh_exp  BIGINT NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMPTZ
   );
 
   CREATE TABLE IF NOT EXISTS sessions (
@@ -193,6 +222,7 @@ const POSTGRES_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
   CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
+  CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
 `;
 
 /** Ubah placeholder `?` menjadi `$1, $2, ...` dan beberapa fungsi SQLite ke Postgres. */

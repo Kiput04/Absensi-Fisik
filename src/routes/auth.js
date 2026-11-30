@@ -12,6 +12,13 @@ import {
   clearRefreshCookie,
 } from '../security.js';
 import { requireAuth, revokeSessionToken } from '../middleware.js';
+import {
+  issueMobileTokens,
+  refreshMobileTokens,
+  revokeMobileToken,
+  revokeAllMobileTokens,
+  normalizeDeviceId,
+} from '../mobile-auth.js';
 
 const router = Router();
 
@@ -61,6 +68,19 @@ function recordFailure(key) {
   }
 }
 
+/** Verifikasi kredensial dipakai web dan aplikasi mobile. */
+async function authenticate(username, password, key) {
+  if (isRateLimited(key)) return { rateLimited: true };
+  const user = await one('SELECT * FROM users WHERE username = ?', username);
+  const valid = verifyPassword(password, user?.password_hash || DUMMY_HASH);
+  if (!user || !user.is_active || !valid) {
+    recordFailure(key);
+    return {};
+  }
+  failedLogins.delete(key);
+  return { user };
+}
+
 router.post('/login', async (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -68,19 +88,15 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ message: 'Username dan password wajib diisi.' });
   }
 
-  const key = `${req.ip || '-'}:${username.toLowerCase()}`;
-  if (isRateLimited(key)) {
+  const key = `web:${req.ip || '-'}:${username.toLowerCase()}`;
+  const { user, rateLimited } = await authenticate(username, password, key);
+  if (rateLimited) {
     return res.status(429).json({ message: 'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.' });
   }
-
-  const user = await one('SELECT * FROM users WHERE username = ?', username);
-  const valid = verifyPassword(password, user?.password_hash || DUMMY_HASH);
-  if (!user || !user.is_active || !valid) {
-    recordFailure(key);
+  if (!user) {
     return res.status(401).json({ message: 'Username atau password salah.' });
   }
 
-  failedLogins.delete(key);
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({
@@ -92,6 +108,49 @@ router.post('/login', async (req, res) => {
       parent_id: user.parent_id,
     },
   });
+});
+
+/** Login untuk aplikasi native iOS/Android: token Bearer + refresh token. */
+router.post('/mobile/login', async (req, res) => {
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!username || !password) {
+    return res.status(400).json({ message: 'Username dan password wajib diisi.' });
+  }
+
+  const key = `mobile:${req.ip || '-'}:${username.toLowerCase()}`;
+  const { user, rateLimited } = await authenticate(username, password, key);
+  if (rateLimited) {
+    return res.status(429).json({ message: 'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.' });
+  }
+  if (!user) {
+    return res.status(401).json({ message: 'Username atau password salah.' });
+  }
+
+  const deviceId = normalizeDeviceId(req.get('x-device-id'));
+  res.set('Cache-Control', 'no-store');
+  res.json(await issueMobileTokens(user, deviceId));
+});
+
+/** Putar refresh token mobile. Device ID harus sama dengan saat login. */
+router.post('/mobile/refresh', async (req, res) => {
+  const refreshToken = typeof req.body?.refresh_token === 'string' ? req.body.refresh_token.trim() : '';
+  if (!refreshToken) return res.status(400).json({ message: 'Refresh token wajib diisi.' });
+
+  const deviceId = normalizeDeviceId(req.get('x-device-id') || req.body?.device_id);
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await refreshMobileTokens(refreshToken, deviceId));
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    throw error;
+  }
+});
+
+/** Cabut token perangkat yang sedang dipakai aplikasi mobile. */
+router.post('/mobile/logout', requireAuth, async (req, res) => {
+  if (req.apiToken) await revokeMobileToken(req.apiToken.token, req.apiToken.deviceId);
+  res.json({ ok: true });
 });
 
 /** Perbarui sesi dari cookie cadangan tanpa meminta username/password. */
@@ -156,6 +215,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
   await run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', hashPassword(next), req.user.id);
   await run('DELETE FROM refresh_sessions WHERE user_id = ?', req.user.id);
+  await revokeAllMobileTokens(req.user.id);
   clearSessionCookie(res);
   clearRefreshCookie(res);
   res.json({ message: 'Password berhasil diubah. Silakan login kembali.', relogin: true });

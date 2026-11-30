@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import * as database from './db.js';
+import { readApiToken } from './mobile-auth.js';
 import { COOKIE_NAME, parseCookies, readSessionToken, setSessionCookie } from './security.js';
 import { MAX_PHOTO_SIZE, MAX_PHOTOS_PER_UPLOAD, UPLOAD_DIR } from './config.js';
 
@@ -16,7 +17,20 @@ function postgresMode() {
 export async function attachUser(req, res, next) {
   req.user = null;
   req.sessionPayload = null;
+  req.apiToken = null;
   try {
+    // Aplikasi native iOS/Android memakai Authorization: Bearer <access_token>.
+    const authorization = String(req.headers.authorization || '');
+    if (/^Bearer\s+/i.test(authorization)) {
+      const session = await readApiToken(authorization.replace(/^Bearer\s+/i, '').trim());
+      if (session) {
+        req.user = session.user;
+        req.apiToken = session;
+        req.deviceId = session.deviceId;
+        return next();
+      }
+    }
+
     const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
     const payload = readSessionToken(token);
     if (!payload) return next();
@@ -39,7 +53,7 @@ export async function attachUser(req, res, next) {
       }
     }
   } catch (error) {
-    console.warn('Cookie sesi tidak valid:', error.message);
+    console.warn('Sesi tidak valid:', error.message);
   }
   next();
 }
@@ -142,14 +156,33 @@ export function handleUploadError(err, _req, res, next) {
   next(err);
 }
 
+/** Cek tanda tangan file agar Mimé-type palsu tidak diterima. */
+function isRealImage(buffer, mime) {
+  if (mime === 'image/png') {
+    return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  if (mime === 'image/jpeg') return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mime === 'image/gif') return buffer.subarray(0, 4).toString('ascii') === 'GIF8';
+  if (mime === 'image/webp') {
+    return buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  }
+  if (mime === 'image/heic' || mime === 'image/heif') return buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+  return false;
+}
+
 /** Pindahkan foto yang sudah diunggah ke penyimpanan Postgres (hapus file tmp). */
 export async function saveUpload(filename) {
-  if (!filename || !postgresMode()) return;
+  if (!filename) return;
   const safeName = path.basename(filename);
   const absolute = path.join(UPLOAD_DIR, safeName);
+  const data = await fs.promises.readFile(absolute);
+  const mime = EXT_MIME[path.extname(safeName).toLowerCase()] || 'application/octet-stream';
+  if (!isRealImage(data, mime)) {
+    throw Object.assign(new Error('File harus berupa gambar yang valid.'), { status: 400 });
+  }
+  if (!postgresMode()) return;
+
   try {
-    const data = await fs.promises.readFile(absolute);
-    const mime = EXT_MIME[path.extname(safeName).toLowerCase()] || 'application/octet-stream';
     await run(
       `INSERT INTO photos (filename, mime, data) VALUES (?, ?, ?)
        ON CONFLICT (filename) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data`,
