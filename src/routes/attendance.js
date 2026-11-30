@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { one } from '../db.js';
+import { one, isAdmin } from '../db.js';
 import { requireAuth } from '../middleware.js';
 import { summaryFor, isMyChild } from '../helpers.js';
 
@@ -18,7 +18,7 @@ router.get('/members/:id/summary', requireAuth, async (req, res) => {
   if (!member) return res.status(404).json({ message: 'Anggota tidak ditemukan.' });
 
   const allowed =
-    req.user.role === 'admin' ||
+    isAdmin(req.user) ||
     (req.user.role === 'pembina' && (await isMyChild(req.user, memberId))) ||
     (req.user.role === 'anggota' && req.user.id === memberId);
   if (!allowed) return res.status(403).json({ message: 'Akses ditolak.' });

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { all, one, run, insertedId, withTransaction } from '../db.js';
+import { all, one, run, insertedId, withTransaction, isAdmin, isSuperAdmin } from '../db.js';
 import { hashPassword } from '../security.js';
 import { requireRole, removeUpload } from '../middleware.js';
 import { revokeAllMobileTokens } from '../mobile-auth.js';
@@ -12,20 +12,32 @@ function text(value, max = 100) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function flag(value) {
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+async function activeSuperCount() {
+  const row = await one(
+    "SELECT COUNT(*) AS n FROM users WHERE is_superadmin = 1 AND is_active = 1 AND role = 'admin'"
+  );
+  return Number(row?.n || 0);
+}
+
 router.get('/', async (req, res) => {
   const role = String(req.query.role || '');
   const params = [];
   let where = '';
-  if (['anggota', 'pembina', 'admin'].includes(role)) {
+  const filterRole = role === 'superadmin' ? 'admin' : role;
+  if (['anggota', 'pembina', 'admin'].includes(filterRole)) {
     where = 'WHERE u.role = ?';
-    params.push(role);
+    params.push(filterRole);
   }
   const rows = await all(
-    `SELECT u.id, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.created_at,
+    `SELECT u.id, u.username, u.full_name, u.role, u.is_superadmin, u.parent_id, u.is_active, u.created_at,
             p.full_name AS parent_name
      FROM users u LEFT JOIN users p ON p.id = u.parent_id
      ${where}
-     ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'pembina' THEN 1 ELSE 2 END, u.full_name`,
+     ORDER BY CASE WHEN u.is_superadmin = 1 THEN 0 WHEN u.role = 'admin' THEN 1 WHEN u.role = 'pembina' THEN 2 ELSE 3 END, u.full_name`,
     ...params
   );
   res.json({ users: rows });
@@ -35,7 +47,9 @@ router.post('/', async (req, res) => {
   const uname = text(req.body?.username, 50);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const name = text(req.body?.full_name, 100);
-  const role = req.body?.role;
+  const requestedRole = req.body?.role;
+  const wantsSuper = flag(req.body?.is_superadmin) || requestedRole === 'superadmin';
+  const role = requestedRole === 'superadmin' ? 'admin' : requestedRole;
 
   if (!uname || !password || !name) {
     return res.status(400).json({ message: 'Username, password, dan nama wajib diisi.' });
@@ -43,6 +57,9 @@ router.post('/', async (req, res) => {
   if (password.length < 6) return res.status(400).json({ message: 'Password minimal 6 karakter.' });
   if (!['anggota', 'pembina', 'admin'].includes(role)) {
     return res.status(400).json({ message: 'Peran tidak valid.' });
+  }
+  if (wantsSuper && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ message: 'Hanya superadmin yang dapat membuat superadmin.' });
   }
   if (await one('SELECT id FROM users WHERE username = ?', uname)) {
     return res.status(409).json({ message: 'Username sudah digunakan.' });
@@ -62,13 +79,14 @@ router.post('/', async (req, res) => {
   }
 
   const result = await run(
-    `INSERT INTO users (username, password_hash, full_name, role, parent_id, is_active)
-     VALUES (?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO users (username, password_hash, full_name, role, parent_id, is_superadmin, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, 1)`,
     uname,
     hashPassword(password),
     name,
     role,
-    parent ? parent.id : null
+    parent ? parent.id : null,
+    wantsSuper ? 1 : 0
   );
 
   res.status(201).json({ message: 'Pengguna berhasil ditambahkan.', id: insertedId(result) });
@@ -78,6 +96,12 @@ router.patch('/:id', async (req, res) => {
   const id = Number(req.params.id);
   const user = await one('SELECT * FROM users WHERE id = ?', id);
   if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
+  if (isSuperAdmin(user) && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ message: 'Hanya superadmin yang dapat mengubah akun superadmin.' });
+  }
+  if (req.body?.is_superadmin !== undefined && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ message: 'Hanya superadmin yang dapat mengubah status superadmin.' });
+  }
 
   const name = req.body?.full_name === undefined ? user.full_name : text(req.body.full_name, 100);
   if (!name) return res.status(400).json({ message: 'Nama tidak boleh kosong.' });
@@ -121,7 +145,20 @@ router.patch('/:id', async (req, res) => {
     }
   }
 
-  const credentialsChanged = !active || (typeof password === 'string' && password !== '');
+  const superValue =
+    req.body?.is_superadmin === undefined
+      ? Number(user.is_superadmin || 0)
+      : flag(req.body.is_superadmin)
+        ? 1
+        : 0;
+  // Jangan sampai sistem kehilangan satu-satunya superadmin aktif.
+  if (isSuperAdmin(user) && (!superValue || !active) && (await activeSuperCount()) <= 1) {
+    return res.status(400).json({ message: 'Minimal harus ada satu superadmin aktif.' });
+  }
+  const credentialsChanged =
+    !active ||
+    (typeof password === 'string' && password !== '') ||
+    superValue !== Number(user.is_superadmin || 0);
   const increment = credentialsChanged ? ', token_version = token_version + 1' : '';
   if (credentialsChanged) {
     await run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
@@ -130,19 +167,21 @@ router.patch('/:id', async (req, res) => {
 
   if (typeof password === 'string' && password !== '') {
     await run(
-      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, password_hash = ?${increment} WHERE id = ?`,
+      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, is_superadmin = ?, password_hash = ?${increment} WHERE id = ?`,
       name,
       parentValue,
       active,
+      superValue,
       hashPassword(password),
       id
     );
   } else {
     await run(
-      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?${increment} WHERE id = ?`,
+      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, is_superadmin = ?${increment} WHERE id = ?`,
       name,
       parentValue,
       active,
+      superValue,
       id
     );
   }
@@ -161,11 +200,18 @@ router.delete('/:id', async (req, res) => {
   if (user.id === req.user.id) {
     return res.status(400).json({ message: 'Anda tidak dapat menghapus akun sendiri.' });
   }
+  // Admin hanya mengelola anggota/pembina. Superadmin berada di atas admin.
+  if ((isSuperAdmin(user) || user.role === 'admin') && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ message: 'Hanya superadmin yang dapat menghapus admin atau superadmin.' });
+  }
   if (user.role === 'admin') {
     const activeAdmins = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1")).n;
     if (activeAdmins <= 1) {
       return res.status(400).json({ message: 'Minimal harus ada satu admin aktif.' });
     }
+  }
+  if (isSuperAdmin(user) && (await activeSuperCount()) <= 1) {
+    return res.status(400).json({ message: 'Minimal harus ada satu superadmin aktif.' });
   }
 
   const files = new Set();

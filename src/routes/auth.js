@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { all, one, run, insertedId } from '../db.js';
+import { all, one, run, insertedId, isAdmin, isSuperAdmin } from '../db.js';
 import { neonAuthConfigured, signUpEmail, signInEmail } from '../neon-auth.js';
 import {
   hashPassword,
@@ -113,15 +113,7 @@ router.post('/login', async (req, res) => {
 
   setSessionCookie(res, user);
   await issueRefresh(res, user);
-  res.json({
-    user: {
-      id: user.id,
-      username: user.username,
-      full_name: user.full_name,
-      role: user.role,
-      parent_id: user.parent_id,
-    },
-  });
+  res.json({ user: publicUser(user) });
 });
 
 /** Data user yang aman dikirim ke browser. */
@@ -132,6 +124,7 @@ function publicUser(user) {
     email: user.email || null,
     full_name: user.full_name,
     role: user.role,
+    is_superadmin: isSuperAdmin(user),
     parent_id: user.parent_id,
   };
 }
@@ -306,15 +299,7 @@ router.post('/refresh', async (req, res) => {
   await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
   setSessionCookie(res, user);
   await issueRefresh(res, user);
-  res.json({
-    user: {
-      id: user.id,
-      username: user.username,
-      full_name: user.full_name,
-      role: user.role,
-      parent_id: user.parent_id,
-    },
-  });
+  res.json({ user: publicUser(user) });
 });
 
 router.post('/logout', requireAuth, async (req, res) => {
@@ -352,11 +337,11 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
 // Dipakai halaman admin untuk mengisi daftar pembina/anggota via select.
 router.get('/users', requireAuth, async (req, res) => {
-  if (!['admin', 'pembina'].includes(req.user.role)) {
+  if (!['admin', 'pembina'].includes(req.user.role) && !isAdmin(req.user)) {
     return res.status(403).json({ message: 'Akses ditolak.' });
   }
   const rows =
-    req.user.role === 'admin'
+    isAdmin(req.user)
       ? await all("SELECT id, full_name, role, parent_id FROM users WHERE is_active = 1 ORDER BY role, full_name")
       : await all(
           "SELECT id, full_name, role, parent_id FROM users WHERE is_active = 1 AND (id = ? OR parent_id = ?) ORDER BY full_name",

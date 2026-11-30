@@ -44,6 +44,7 @@ const SQLITE_SCHEMA = `
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     email         TEXT,
     neon_user_id  TEXT,
+    is_superadmin INTEGER NOT NULL DEFAULT 0,
     is_active     INTEGER NOT NULL DEFAULT 1,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -137,6 +138,7 @@ const POSTGRES_SCHEMA = `
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     email         TEXT,
     neon_user_id  TEXT,
+    is_superadmin INTEGER NOT NULL DEFAULT 0,
     is_active     INTEGER NOT NULL DEFAULT 1,
     token_version INTEGER NOT NULL DEFAULT 0,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -144,6 +146,7 @@ const POSTGRES_SCHEMA = `
 
   ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS neon_user_id TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_superadmin INTEGER NOT NULL DEFAULT 0;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;
 
@@ -317,6 +320,15 @@ export function insertedId(result) {
   return Number(result.lastInsertRowid);
 }
 
+/** Admin dan superadmin punya hak yang sama, kecuali hak mengelola admin. */
+export function isAdmin(user) {
+  return Boolean(user && (user.is_superadmin || user.role === 'admin' || user.role === 'superadmin'));
+}
+
+export function isSuperAdmin(user) {
+  return Boolean(user && (user.is_superadmin || user.role === 'superadmin'));
+}
+
 export async function withTransaction(callback) {
   if (DB_DRIVER === 'sqlite') {
     sqliteDb.exec('BEGIN');
@@ -375,6 +387,9 @@ async function initialize() {
     }
     if (!userColumns.includes('email')) sqliteDb.exec('ALTER TABLE users ADD COLUMN email TEXT');
     if (!userColumns.includes('neon_user_id')) sqliteDb.exec('ALTER TABLE users ADD COLUMN neon_user_id TEXT');
+    if (!userColumns.includes('is_superadmin')) {
+      sqliteDb.exec('ALTER TABLE users ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0');
+    }
     sqliteDb.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;

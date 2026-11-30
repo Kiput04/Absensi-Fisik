@@ -462,6 +462,8 @@ async function renderDetail(container, sessionId, members) {
 export async function renderUsers(container, currentUser) {
   const { users } = await api('/users');
   const pembina = users.filter((user) => user.role === 'pembina');
+  const canManageAdmins = Boolean(currentUser?.is_superadmin);
+  const roleOf = (user) => (user.is_superadmin ? 'superadmin' : user.role);
 
   container.innerHTML = `
     <div class="page-head"><div><h2>Anggota &amp; Pembina</h2><p class="muted">Kelola akun dan hubungan anggota dengan pembina.</p></div></div>
@@ -471,7 +473,11 @@ export async function renderUsers(container, currentUser) {
           <h3>Tambah akun</h3>
           <form id="user-form">
             <label for="role">Peran</label>
-            <select id="role" name="role"><option value="anggota">Anggota (siswa)</option><option value="pembina">Pembina (orang tua)</option></select>
+            <select id="role" name="role">
+              <option value="anggota">Anggota (siswa)</option>
+              <option value="pembina">Pembina (orang tua)</option>
+              ${canManageAdmins ? '<option value="admin">Admin</option><option value="superadmin">Superadmin</option>' : ''}
+            </select>
             <label for="full_name">Nama lengkap</label>
             <input id="full_name" name="full_name" required />
             <label for="username">Username</label>
@@ -499,7 +505,7 @@ export async function renderUsers(container, currentUser) {
                 (user) => `<tr>
                   <td><strong>${escapeHtml(user.full_name)}</strong></td>
                   <td>${escapeHtml(user.username)}</td>
-                  <td><span class="badge badge-${user.role}">${escapeHtml(user.role)}</span></td>
+                  <td><span class="badge badge-${roleOf(user)}">${escapeHtml(roleOf(user))}</span></td>
                   <td>${escapeHtml(user.parent_name || '-')}</td>
                   <td>${user.is_active ? '<span class="badge badge-hadir">Aktif</span>' : '<span class="badge badge-alfa">Nonaktif</span>'}</td>
                   <td><button class="btn btn-sm" data-edit="${user.id}">Ubah</button></td>
@@ -526,6 +532,7 @@ export async function renderUsers(container, currentUser) {
         method: 'POST',
         body: {
           role: form.role.value,
+          is_superadmin: form.role.value === 'superadmin',
           full_name: form.full_name.value.trim(),
           username: form.username.value.trim(),
           password: form.password.value,
@@ -556,13 +563,19 @@ export async function renderUsers(container, currentUser) {
               </div>
             </div>
             <label class="checkbox"><input type="checkbox" id="edit_active" ${user.is_active ? 'checked' : ''} /> Akun aktif</label>
+            ${
+              canManageAdmins
+                ? `<label class="checkbox"><input type="checkbox" id="edit_super" ${user.is_superadmin ? 'checked' : ''} /> Superadmin</label>`
+                : ''
+            }
             <label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
             <input id="edit_password" type="password" minlength="6" />
             <div class="btn-row">
               <button class="btn btn-primary btn-sm" type="submit">Simpan</button>
               <button class="btn btn-ghost btn-sm" type="button" id="cancel-edit">Batal</button>
               ${
-                user.id !== currentUser?.id
+                user.id !== currentUser?.id &&
+                (canManageAdmins || (user.role !== 'admin' && !user.is_superadmin))
                   ? '<button class="btn btn-danger btn-sm" type="button" id="delete-user">Hapus Akun</button>'
                   : ''
               }
@@ -593,6 +606,7 @@ export async function renderUsers(container, currentUser) {
               full_name: event.target.edit_name.value.trim(),
               parent_id: event.target.edit_parent.value ? Number(event.target.edit_parent.value) : null,
               is_active: event.target.edit_active.checked,
+              is_superadmin: event.target.edit_super ? event.target.edit_super.checked : undefined,
               password: event.target.edit_password.value || undefined,
             },
           });

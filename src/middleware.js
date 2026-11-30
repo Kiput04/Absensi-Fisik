@@ -36,7 +36,7 @@ export async function attachUser(req, res, next) {
     if (!payload) return next();
 
     const user = await one(
-      `SELECT id, username, full_name, role, parent_id, is_active, token_version
+      `SELECT id, username, full_name, role, parent_id, is_active, is_superadmin, token_version
        FROM users WHERE id = ?`,
       payload.uid
     );
@@ -78,7 +78,11 @@ export function requireAuth(req, res, next) {
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ message: 'Silakan login terlebih dahulu.' });
-    if (!roles.includes(req.user.role)) {
+    const allowed =
+      roles.includes(req.user.role) ||
+      (roles.includes('admin') && database.isAdmin(req.user)) ||
+      (roles.includes('superadmin') && database.isSuperAdmin(req.user));
+    if (!allowed) {
       return res.status(403).json({ message: 'Akses ditolak untuk peran Anda.' });
     }
     next();

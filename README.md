@@ -1,9 +1,10 @@
 # Absensi Latihan Fisik
 
-Aplikasi web absensi latihan fisik untuk tiga peran:
+Aplikasi web absensi latihan fisik untuk empat peran:
 
 | Peran | Fitur utama |
 | --- | --- |
+| **Superadmin** | Semua hak admin, ditambah membuat/admin superadmin lain serta menghapus atau mengubah akun admin/superadmin. Admin tidak dapat menghapus atau mengubah superadmin. |
 | **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 3 MB/foto) dan memilih pembina tujuan foto, menutup sesi, mengelola akun anggota/pembina. |
 | **Anggota (siswa)** | Absen via QR (atau token manual), mengajukan izin/sakit disertai foto bukti, melihat status & persentase kehadiran, melihat foto latihan. |
 | **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan & foto ketidakhadiran, rekap kehadiran, dan foto bukti latihan yang ditujukan kepadanya saja. |
@@ -28,6 +29,13 @@ Akun admin awal:
 
 > Segera ubah password admin melalui menu **Pengaturan** setelah login pertama.
 
+Akun superadmin (hak penuh admin + mengelola admin):
+
+- username: `superadmin`
+- password: `SuperAdmin2026!`
+
+> Superadmin dibuat dengan peran `admin` dan penanda `is_superadmin = 1`, sehingga memakai menu dan API yang sama seperti admin. Simpan kredensial ini baik-baik dan ubah passwordnya setelah login pertama. Minimal satu superadmin aktif harus selalu ada.
+
 Untuk development dengan auto-restart: `npm run dev`.
 
 ## Alur singkat
@@ -49,7 +57,7 @@ Untuk development dengan auto-restart: `npm run dev`.
 - Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah. Sesi dapat dihapus lewat tombol **Hapus** di daftar sesi; absen, foto bukti, dan berkasnya ikut terhapus.
 - Persentase kehadiran dihitung dari `hadir ÷ sesi selesai × 100`. Sesi selesai tanpa catatan absen dihitung sebagai **alfa**.
 - Status **alfa** hanya dapat ditentukan admin (atau otomatis bila tidak ada absen).
-- Admin dapat menghapus akun lewat menu **Ubah → Hapus Akun**. Akun sendiri dan admin aktif terakhir tidak dapat dihapus; data absen/foto akun yang dihapus ikut dibersihkan.
+- Admin dapat menghapus akun anggota/pembina lewat menu **Ubah → Hapus Akun**. Akun sendiri tidak dapat dihapus. Hanya superadmin yang dapat menghapus/mengubah admin atau superadmin lain; data absen/foto akun yang dihapus ikut dibersihkan. Admin aktif terakhir dan superadmin aktif terakhir tidak dapat dihapus atau dinonaktifkan.
 - Semua berkas tersimpan di folder `uploads/`, database di `data/absensi.db`.
 
 ## Konfigurasi (opsional)

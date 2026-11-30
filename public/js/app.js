@@ -49,11 +49,13 @@ function showApp(user, key) {
   loginScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
   document.getElementById('user-name').textContent = user.full_name;
-  document.getElementById('role-label').textContent = {
-    admin: 'Admin',
-    anggota: 'Anggota',
-    pembina: 'Pembina',
-  }[user.role];
+  document.getElementById('role-label').textContent = user.is_superadmin
+    ? 'Superadmin'
+    : {
+        admin: 'Admin',
+        anggota: 'Anggota',
+        pembina: 'Pembina',
+      }[user.role];
 
   const nav = document.getElementById('nav');
   nav.innerHTML = VIEWS[user.role]

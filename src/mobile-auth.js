@@ -46,6 +46,7 @@ export async function issueMobileTokens(user, deviceId) {
       username: user.username,
       full_name: user.full_name,
       role: user.role,
+      is_superadmin: Boolean(user.is_superadmin),
       parent_id: user.parent_id,
     },
   };
@@ -56,7 +57,7 @@ export async function readApiToken(token) {
   if (!token || typeof token !== 'string' || token.length > 512) return null;
   const row = await one(
     `SELECT t.id AS token_id, t.device_id, t.ver, t.access_exp,
-            u.id AS uid, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.token_version
+            u.id AS uid, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.is_superadmin, u.token_version
      FROM api_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = ?`,
     hashToken(token)
@@ -74,6 +75,7 @@ export async function readApiToken(token) {
       username: row.username,
       full_name: row.full_name,
       role: row.role,
+      is_superadmin: Boolean(row.is_superadmin),
       parent_id: row.parent_id,
     },
   };
@@ -84,7 +86,7 @@ export async function refreshMobileTokens(refreshToken, deviceId) {
   if (!refreshToken || typeof refreshToken !== 'string') fail(401, 'Sesi tidak ditemukan.');
   const row = await one(
     `SELECT t.id AS token_id, t.user_id, t.device_id, t.ver, t.refresh_exp,
-            u.id AS uid, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.token_version
+            u.id AS uid, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.is_superadmin, u.token_version
      FROM api_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.refresh_hash = ?`,
     hashToken(refreshToken)
@@ -110,6 +112,7 @@ export async function refreshMobileTokens(refreshToken, deviceId) {
       username: row.username,
       full_name: row.full_name,
       role: row.role,
+      is_superadmin: Boolean(row.is_superadmin),
       parent_id: row.parent_id,
       token_version: row.token_version,
     },

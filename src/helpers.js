@@ -1,4 +1,4 @@
-import { all, one } from './db.js';
+import { all, one, isAdmin } from './db.js';
 
 /** Ambil sesi atau kirim 404. */
 export async function getSession(id, res) {
@@ -21,7 +21,7 @@ export async function visibleSessions(_user) {
 
 /** Baris absensi yang boleh dilihat user untuk sebuah sesi. */
 export async function visibleAttendance(sessionId, user) {
-  if (user.role === 'admin') {
+  if (isAdmin(user)) {
     return await all(
       `SELECT a.*, u.full_name AS member_name, u.username,
               p.full_name AS parent_name
@@ -155,7 +155,7 @@ export async function visibleTrainingProofs(sessionId, user) {
 
 /** Bolehkah user membuka berkas foto latihan tertentu? */
 export async function canViewTrainingProof(proof, user) {
-  if (user.role === 'admin') return true;
+  if (isAdmin(user)) return true;
   if (user.role === 'anggota') {
     return Boolean(
       await one(
@@ -175,7 +175,7 @@ export async function canViewTrainingProof(proof, user) {
 
 /** Bolehkah user melihat foto bukti ketidakhadiran ini? */
 export async function canViewExcuseProof(attendance, user) {
-  if (user.role === 'admin') return true;
+  if (isAdmin(user)) return true;
   if (user.role === 'anggota') return attendance.member_id === user.id;
   return await isMyChild(user, attendance.member_id);
 }

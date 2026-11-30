@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import { all, one, run, insertedId, withTransaction } from '../db.js';
+import { all, one, run, insertedId, withTransaction, isAdmin } from '../db.js';
 import {
   requireAuth,
   requireRole,
@@ -94,7 +94,7 @@ router.get('/', requireAuth, async (req, res) => {
   const sessions = [];
   for (const session of await visibleSessions(req.user)) {
     const item = await withCounts(session);
-    if (req.user.role !== 'admin') item.attendance = await visibleAttendance(session.id, req.user);
+    if (!isAdmin(req.user)) item.attendance = await visibleAttendance(session.id, req.user);
     sessions.push(item);
   }
   res.json({ sessions });
