@@ -113,11 +113,14 @@ async function protectWith(instance, req, res, next) {
 }
 
 app.use((req, res, next) => protectWith(aj, req, res, next));
-app.use((req, res, next) =>
-  /^Bearer\s+/i.test(String(req.headers.authorization || ''))
-    ? next()
-    : protectWith(ajBot, req, res, next)
-);
+// Bot detection hanya untuk halaman web. Endpoint /api dipakai aplikasi native
+// dan script (tanpa UA browser), jadi tidak boleh terkenal sebagai bot.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/') || /^Bearer\s+/i.test(String(req.headers.authorization || ''))) {
+    return next();
+  }
+  return protectWith(ajBot, req, res, next);
+});
 
 /** Rate limit: 300 req/menit per IP, 20 req/menit untuk endpoint auth. */
 app.use(createLimiter({ max: 300, windowMs: 60_000 }));
