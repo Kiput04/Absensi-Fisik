@@ -24,8 +24,16 @@ export async function renderDashboard(container) {
   const [{ sessions }, { users }] = await Promise.all([api('/sessions'), api('/users')]);
   const members = users.filter((user) => user.role === 'anggota' && user.is_active);
   const closed = sessions.filter((session) => session.status === 'closed');
-  const hadir = closed.reduce((sum, session) => sum + (session.counts?.hadir || 0), 0);
-  const average = closed.length && members.length ? Math.round((hadir / (closed.length * members.length)) * 1000) / 10 : 0;
+  // Rata-rata dihitung dari persentase tiap sesi yang sudah ditutup dan punya
+  // catatan absen. Sesi tanpa catatan tidak dimasukkan (tidak ada data).
+  const withData = closed.filter((session) => Number(session.counts?.total_members || 0) > 0);
+  const average = withData.length
+    ? Math.round(
+        (withData.reduce((sum, session) => sum + Number(session.counts.attendance_rate || 0), 0) /
+          withData.length) *
+          10
+      ) / 10
+    : 0;
 
   container.innerHTML = `
     <div class="page-head"><div><h2>Ringkasan</h2><p class="muted">Selamat datang kembali, Admin.</p></div></div>

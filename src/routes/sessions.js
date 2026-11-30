@@ -27,13 +27,22 @@ async function sessionCounts(sessionId) {
      FROM attendance WHERE session_id = ?`,
     sessionId
   );
-  const totalMembers = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'anggota' AND is_active = 1")).n;
+  // Postgres mengembalikan BIGINT sebagai string; paksa ke number supaya
+  // penjumlahan di frontend tidak berubah menjadi konkatenasi teks.
+  const hadir = Number(row.hadir || 0);
+  const izin = Number(row.izin || 0);
+  const sakit = Number(row.sakit || 0);
+  const alfa = Number(row.alfa || 0);
+  // Denominator memakai anggota yang tercatat di sesi itu, bukan jumlah anggota
+  // aktif saat ini (anggota baru tidak boleh mengubah rekap sesi lama).
+  const totalMembers = hadir + izin + sakit + alfa;
   return {
-    hadir: row.hadir || 0,
-    izin: row.izin || 0,
-    sakit: row.sakit || 0,
-    alfa: row.alfa || 0,
+    hadir,
+    izin,
+    sakit,
+    alfa,
     total_members: totalMembers,
+    attendance_rate: totalMembers ? Math.round((hadir / totalMembers) * 1000) / 10 : null,
   };
 }
 
