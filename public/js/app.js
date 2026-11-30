@@ -1,4 +1,4 @@
-import { api, escapeHtml, showToast } from './core.js';
+import { api, escapeHtml, roleLabel, showToast } from './core.js';
 import * as adminView from './views/admin.js';
 import * as anggotaView from './views/anggota.js';
 import { cleanupCamera } from './views/anggota.js';
@@ -49,13 +49,7 @@ function showApp(user, key) {
   loginScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
   document.getElementById('user-name').textContent = user.full_name;
-  document.getElementById('role-label').textContent = user.is_superadmin
-    ? 'Superadmin'
-    : {
-        admin: 'Admin',
-        anggota: 'Anggota',
-        pembina: 'Pembina',
-      }[user.role];
+  document.getElementById('role-label').textContent = roleLabel(user);
 
   const nav = document.getElementById('nav');
   nav.innerHTML = VIEWS[user.role]

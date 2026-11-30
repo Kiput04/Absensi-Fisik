@@ -1,4 +1,4 @@
-import { api, escapeHtml, showToast } from '../core.js';
+import { api, escapeHtml, roleLabel, showToast } from '../core.js';
 
 export async function renderSettings(container, user) {
   container.innerHTML = `
@@ -8,7 +8,7 @@ export async function renderSettings(container, user) {
     <div class="card narrow">
       <div class="info-row"><span>Username</span><strong>${escapeHtml(user.username)}</strong></div>
       <div class="info-row"><span>Nama</span><strong>${escapeHtml(user.full_name)}</strong></div>
-      <div class="info-row"><span>Peran</span><strong>${escapeHtml(user.role)}</strong></div>
+      <div class="info-row"><span>Peran</span><strong>${escapeHtml(roleLabel(user))}</strong></div>
       <hr />
       <form id="password-form">
         <label for="current_password">Password lama</label>

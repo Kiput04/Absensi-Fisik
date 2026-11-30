@@ -5,6 +5,7 @@ import {
   formatTime,
   formatDateTime,
   formatFileSize,
+  roleLabel,
   statusBadge,
   showToast,
   emptyState,
@@ -20,7 +21,7 @@ function today() {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-export async function renderDashboard(container) {
+export async function renderDashboard(container, currentUser) {
   const [{ sessions }, { users }] = await Promise.all([api('/sessions'), api('/users')]);
   const members = users.filter((user) => user.role === 'anggota' && user.is_active);
   const closed = sessions.filter((session) => session.status === 'closed');
@@ -36,7 +37,7 @@ export async function renderDashboard(container) {
     : 0;
 
   container.innerHTML = `
-    <div class="page-head"><div><h2>Ringkasan</h2><p class="muted">Selamat datang kembali, Admin.</p></div></div>
+    <div class="page-head"><div><h2>Ringkasan</h2><p class="muted">Selamat datang kembali, ${escapeHtml(roleLabel(currentUser))}.</p></div></div>
     <div class="stats-grid">
       <div class="stat-card"><span class="stat-label">Anggota terdaftar</span><strong>${members.length}</strong></div>
       <div class="stat-card"><span class="stat-label">Pembina terdaftar</span><strong>${users.filter((u) => u.role === 'pembina').length}</strong></div>

@@ -31,6 +31,12 @@ export async function api(path, options = {}) {
   return data;
 }
 
+/** Label peran yang ditampilkan ke pengguna (superadmin tidak disebut "admin"). */
+export function roleLabel(user) {
+  if (user?.is_superadmin) return 'Superadmin';
+  return { admin: 'Admin', anggota: 'Anggota', pembina: 'Pembina' }[user?.role] || user?.role || '-';
+}
+
 export function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
