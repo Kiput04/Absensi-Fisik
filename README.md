@@ -61,6 +61,8 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `PORT` | Port server (local) | `3000` |
 | `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
+| `NEON_AUTH_BASE_URL` | Base URL Neon Auth (Managed Better Auth). Diisi otomatis oleh `neon deploy`; dipakai untuk daftar & login email. | kosong → fitur daftar email nonaktif |
+| `NEON_AUTH_ORIGIN` | Origin yang dikirim ke Neon Auth dan dipakai sebagai `callbackURL`. Harus terdaftar sebagai *trusted domain*. | host request (atau `PUBLIC_ORIGIN`) |
 | `ARCJET_KEY` | Opsional. Aktifkan Shield + bot detection Arcjet bila sudah punya `ajkey_...`. | kosong → local shield |
 | `ALLOWED_ORIGINS` | Daftar origin web yang boleh memanggil API (dipisah koma). Native app tanpa header `Origin` tetap diperbolehkan. | `PUBLIC_ORIGIN` |
 | `FORCE_HTTPS` | Paksa HTTPS di luar Vercel (mis. di belakang reverse proxy sendiri). | `false` |
@@ -88,6 +90,26 @@ $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 
 Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
+### Daftar akun dengan email (Neon Auth)
+
+Halaman masuk punya tautan **Daftar dengan email**. Alurnya:
+
+1. Browser mengirim `POST /api/auth/signup` berisi `full_name`, `email`, `password` (minimal 8 karakter).
+2. Identitas dibuat di **Neon Auth** (Managed Better Auth), lalu profil aplikasi dibuat di tabel `users` dengan peran `anggota`, terhubung lewat `neon_user_id`.
+3. Cookie sesi aplikasi langsung dibuat, sehingga user tidak perlu login ulang.
+4. Login berikutnya bisa memakai email + password yang sama lewat `POST /api/auth/login` (username juga tetap bisa dipakai akun lama).
+
+Menyiapkan Neon Auth:
+
+```powershell
+npm install -g neon@latest
+neon init -y --project-id <project-id> --branch production --services postgres,auth
+neon deploy
+neon neon-auth domain add https://<domain-atau-project>.vercel.app
+```
+
+`neon deploy` menaruh `DATABASE_URL`, `NEON_AUTH_BASE_URL`, dan `NEON_AUTH_JWKS_URL` ke `.env`. Domain yang dipakai browser harus ditambahkan sebagai trusted domain; untuk pengembangan lokal, `localhost` sudah diizinkan oleh Neon.
+
 ## Keamanan
 
 - **Local Shield** (`src/local-shield.js`): deteksi pola SQLi/XSS/path traversal, bot otomatis, dan rate limit 300 req/menit per IP (20 untuk auth). Berjalan tanpa akun atau API key eksternal, jadi aplikasi tetap aman walau Arcjet belum aktif.
@@ -104,7 +126,8 @@ Gunakan Bearer token, bukan cookie. Semua endpoint `/api/*` menerima header `Aut
 
 | Endpoint | Fungsi |
 | --- | --- |
-| `POST /api/auth/mobile/login` | Body `{ username, password }`, header `X-Device-Id`. Mengembalikan `access_token`, `refresh_token`, `expires_in`, `device_id`, `user`. |
+| `POST /api/auth/mobile/signup` | Body `{ full_name, email, password }`, header `X-Device-Id`. Daftar via Neon Auth langsung dapat token Bearer. |
+| `POST /api/auth/mobile/login` | Body `{ username, password }`, header `X-Device-Id`. Email + password akun Neon Auth juga diterima. Mengembalikan `access_token`, `refresh_token`, `expires_in`, `device_id`, `user`. |
 | `POST /api/auth/mobile/refresh` | Body `{ refresh_token }`, header `X-Device-Id`. Memutar token; device beda mencabut semua sesi mobile. |
 | `POST /api/auth/mobile/logout` | Mencabut token perangkat yang sedang dipakai. |
 | `GET /api/auth/me` | Profil user dari token. |
@@ -135,6 +158,7 @@ Panduan untuk aplikasi iOS/Android:
 3. Tambahkan environment variable di Project Settings → Environment Variables:
    - `DATABASE_URL` = connection string Postgres (Vercel Postgres juga menyediakan `POSTGRES_URL`; keduanya didukung).
    - `SESSION_SECRET` = string acak minimal 32 karakter. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
+   - `NEON_AUTH_BASE_URL` = dari `neon deploy`, supaya daftar email aktif. Tambahkan `NEON_AUTH_ORIGIN=https://<project>.vercel.app` bila perlu mengunci origin.
    - `PUBLIC_ORIGIN` / `ALLOWED_ORIGINS` = opsional; kosongkan untuk memakai host request secara otomatis.
 4. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express. Skema tabel dibuat otomatis saat pertama kali dijalankan.
 
@@ -166,6 +190,7 @@ vercel.json        rewrite semua request ke Express + sertakan folder public/
 src/
   app.js           Express + Helmet, CORS, HTTPS enforcement
   local-shield.js  WAF, bot detection & rate limit lokal
+  neon-auth.js     jembatan signup/login email ke Neon Auth
   mobile-auth.js   token Bearer untuk iOS/Android + device binding
   config.js        konfigurasi path, batas ukuran foto, kunci sesi
   db.js            adapter Postgres/SQLite, skema & akun admin awal

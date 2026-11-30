@@ -4,3 +4,7 @@ uploads/*
 !uploads/.gitkeep
 .env
 *.log
+.neon
+
+.vercel
+.env*

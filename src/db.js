@@ -42,6 +42,8 @@ const SQLITE_SCHEMA = `
     full_name     TEXT NOT NULL,
     role          TEXT NOT NULL CHECK (role IN ('admin', 'anggota', 'pembina')),
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    email         TEXT,
+    neon_user_id  TEXT,
     is_active     INTEGER NOT NULL DEFAULT 1,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -133,10 +135,17 @@ const POSTGRES_SCHEMA = `
     full_name     TEXT NOT NULL,
     role          TEXT NOT NULL CHECK (role IN ('admin', 'anggota', 'pembina')),
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    email         TEXT,
+    neon_user_id  TEXT,
     is_active     INTEGER NOT NULL DEFAULT 1,
     token_version INTEGER NOT NULL DEFAULT 0,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS neon_user_id TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;
 
   CREATE TABLE IF NOT EXISTS revoked_sessions (
     jti TEXT PRIMARY KEY,
@@ -364,6 +373,12 @@ async function initialize() {
     if (!userColumns.includes('token_version')) {
       sqliteDb.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0');
     }
+    if (!userColumns.includes('email')) sqliteDb.exec('ALTER TABLE users ADD COLUMN email TEXT');
+    if (!userColumns.includes('neon_user_id')) sqliteDb.exec('ALTER TABLE users ADD COLUMN neon_user_id TEXT');
+    sqliteDb.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;
+    `);
   }
 
   const adminCount = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1")).n;

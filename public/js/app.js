@@ -32,6 +32,16 @@ const loginScreen = document.getElementById('login-screen');
 const appScreen = document.getElementById('app-screen');
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
+const signupForm = document.getElementById('signup-form');
+const signupError = document.getElementById('signup-error');
+
+function showAuthForm(mode) {
+  const signup = mode === 'signup';
+  loginForm.classList.toggle('hidden', signup);
+  signupForm.classList.toggle('hidden', !signup);
+  loginError.classList.add('hidden');
+  signupError.classList.add('hidden');
+}
 
 function showApp(user, key) {
   state.user = user;
@@ -65,8 +75,9 @@ function goToLogin() {
   state.currentKey = null;
   appScreen.classList.add('hidden');
   loginScreen.classList.remove('hidden');
-  loginError.classList.add('hidden');
+  showAuthForm('login');
   loginForm.reset();
+  signupForm.reset();
 }
 
 // Coba pulihkan sesi memakai cookie cadangan sebelum memutuskan logout.
@@ -149,6 +160,43 @@ loginForm.addEventListener('submit', async (event) => {
   } finally {
     button.disabled = false;
     button.textContent = 'Masuk';
+  }
+});
+
+document.getElementById('show-signup').addEventListener('click', (event) => {
+  event.preventDefault();
+  showAuthForm('signup');
+  signupForm.email.focus();
+});
+
+document.getElementById('show-login').addEventListener('click', (event) => {
+  event.preventDefault();
+  showAuthForm('login');
+  loginForm.username.focus();
+});
+
+signupForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  signupError.classList.add('hidden');
+  const button = signupForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = 'Mendaftar…';
+  try {
+    const data = await api('/auth/signup', {
+      method: 'POST',
+      body: {
+        full_name: signupForm.full_name.value.trim(),
+        email: signupForm.email.value.trim(),
+        password: signupForm.password.value,
+      },
+    });
+    showApp(data.user);
+  } catch (error) {
+    signupError.textContent = error.message;
+    signupError.classList.remove('hidden');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Daftar & Masuk';
   }
 });
 

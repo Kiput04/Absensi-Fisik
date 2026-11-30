@@ -20,7 +20,7 @@ export async function api(path, options = {}) {
   if (!response.ok) {
     if (
       response.status === 401 &&
-      !['/auth/login', '/auth/me', '/auth/refresh'].includes(path)
+      !['/auth/login', '/auth/signup', '/auth/me', '/auth/refresh'].includes(path)
     ) {
       window.dispatchEvent(new CustomEvent('absensi:unauthorized'));
     }

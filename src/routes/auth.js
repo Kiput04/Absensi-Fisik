@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { all, one, run } from '../db.js';
+import { all, one, run, insertedId } from '../db.js';
+import { neonAuthConfigured, signUpEmail, signInEmail } from '../neon-auth.js';
 import {
   hashPassword,
   verifyPassword,
@@ -69,10 +70,23 @@ function recordFailure(key) {
 }
 
 /** Verifikasi kredensial dipakai web dan aplikasi mobile. */
-async function authenticate(username, password, key) {
+async function authenticate(username, password, key, req) {
   if (isRateLimited(key)) return { rateLimited: true };
-  const user = await one('SELECT * FROM users WHERE username = ?', username);
-  const valid = verifyPassword(password, user?.password_hash || DUMMY_HASH);
+  const byEmail = username.includes('@');
+  const user = await one(
+    byEmail ? 'SELECT * FROM users WHERE lower(email) = lower(?)' : 'SELECT * FROM users WHERE username = ?',
+    username
+  );
+  let valid = verifyPassword(password, user?.password_hash || DUMMY_HASH);
+  // Akun yang daftar lewat Neon Auth menyimpan passwordnya di Neon, bukan di sini.
+  if (!valid && user?.neon_user_id && user.email && neonAuthConfigured()) {
+    try {
+      await signInEmail({ email: user.email, password }, req);
+      valid = true;
+    } catch {
+      valid = false;
+    }
+  }
   if (!user || !user.is_active || !valid) {
     recordFailure(key);
     return {};
@@ -89,7 +103,7 @@ router.post('/login', async (req, res) => {
   }
 
   const key = `web:${req.ip || '-'}:${username.toLowerCase()}`;
-  const { user, rateLimited } = await authenticate(username, password, key);
+  const { user, rateLimited } = await authenticate(username, password, key, req);
   if (rateLimited) {
     return res.status(429).json({ message: 'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.' });
   }
@@ -110,6 +124,118 @@ router.post('/login', async (req, res) => {
   });
 });
 
+/** Data user yang aman dikirim ke browser. */
+function publicUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email || null,
+    full_name: user.full_name,
+    role: user.role,
+    parent_id: user.parent_id,
+  };
+}
+
+/**
+ * Daftar memakai Neon Auth (Managed Better Auth). Identitas disimpan di Neon,
+ * sedangkan profil & peran aplikasi disimpan di tabel users lokal/Neon DB.
+ */
+async function registerWithNeon(req) {
+  if (!neonAuthConfigured()) {
+    const error = new Error('Pendaftaran email belum tersedia.');
+    error.status = 503;
+    throw error;
+  }
+
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const fullName = String(req.body?.full_name || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const error = new Error('Alamat email tidak valid.');
+    error.status = 400;
+    throw error;
+  }
+  if (password.length < 8) {
+    const error = new Error('Password minimal 8 karakter.');
+    error.status = 400;
+    throw error;
+  }
+
+  const key = `signup:${req.ip || '-'}:${email}`;
+  if (isRateLimited(key)) {
+    const error = new Error('Terlalu banyak percobaan daftar. Coba lagi setelah 15 menit.');
+    error.status = 429;
+    throw error;
+  }
+
+  let neon;
+  try {
+    neon = await signUpEmail({ email, password, name: fullName || email.split('@')[0] }, req);
+  } catch (error) {
+    recordFailure(key);
+    if (/already exists|terdaftar/i.test(error.message)) {
+      const duplicate = new Error('Email sudah terdaftar. Silakan masuk.');
+      duplicate.status = 400;
+      throw duplicate;
+    }
+    throw error;
+  }
+
+  const neonId = neon.user?.id || null;
+  const existing = await one(
+    'SELECT * FROM users WHERE lower(email) = lower(?) OR neon_user_id = ?',
+    email,
+    neonId || ''
+  );
+  if (existing) return { user: existing, created: false };
+
+  // Username tetap unik karena dipakai fitur login lama.
+  let username = email;
+  if (await one('SELECT id FROM users WHERE username = ?', username)) {
+    username = `${email.split('@')[0]}-${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  const result = await run(
+    `INSERT INTO users (username, password_hash, full_name, role, email, neon_user_id, is_active)
+     VALUES (?, ?, ?, 'anggota', ?, ?, 1)`,
+    username,
+    hashPassword(crypto.randomBytes(32).toString('hex')),
+    fullName || neon.user?.name || email.split('@')[0],
+    email,
+    neonId
+  );
+  const user = await one('SELECT * FROM users WHERE id = ?', insertedId(result));
+  return { user, created: true };
+}
+
+async function handleSignupError(res, error) {
+  if (error.status) return res.status(error.status).json({ message: error.message });
+  return res.status(502).json({ message: 'Pendaftaran gagal. Silakan coba lagi.' });
+}
+
+router.post('/signup', async (req, res) => {
+  try {
+    const { user } = await registerWithNeon(req);
+    setSessionCookie(res, user);
+    await issueRefresh(res, user);
+    res.json({ user: publicUser(user) });
+  } catch (error) {
+    await handleSignupError(res, error);
+  }
+});
+
+/** Daftar email dari aplikasi native: langsung dapat token Bearer. */
+router.post('/mobile/signup', async (req, res) => {
+  try {
+    const { user } = await registerWithNeon(req);
+    const deviceId = normalizeDeviceId(req.get('x-device-id'));
+    res.set('Cache-Control', 'no-store');
+    res.json(await issueMobileTokens(user, deviceId));
+  } catch (error) {
+    await handleSignupError(res, error);
+  }
+});
+
 /** Login untuk aplikasi native iOS/Android: token Bearer + refresh token. */
 router.post('/mobile/login', async (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
@@ -119,7 +245,7 @@ router.post('/mobile/login', async (req, res) => {
   }
 
   const key = `mobile:${req.ip || '-'}:${username.toLowerCase()}`;
-  const { user, rateLimited } = await authenticate(username, password, key);
+  const { user, rateLimited } = await authenticate(username, password, key, req);
   if (rateLimited) {
     return res.status(429).json({ message: 'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.' });
   }
