@@ -18,9 +18,9 @@ const router = Router();
 const REFRESH_DAYS = 90;
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-function issueRefresh(res, user) {
+async function issueRefresh(res, user) {
   const token = crypto.randomBytes(32).toString('base64url');
-  run(
+  await run(
     'INSERT INTO refresh_sessions (token_hash, user_id, ver, exp) VALUES (?, ?, ?, ?)',
     hashToken(token),
     user.id,
@@ -30,9 +30,9 @@ function issueRefresh(res, user) {
   setRefreshCookie(res, token);
 }
 
-function revokeRefresh(req, res) {
+async function revokeRefresh(req, res) {
   const token = parseCookies(req.headers.cookie)[REFRESH_COOKIE_NAME];
-  if (token) run('DELETE FROM refresh_sessions WHERE token_hash = ?', hashToken(token));
+  if (token) await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hashToken(token));
   clearRefreshCookie(res);
 }
 
@@ -61,7 +61,7 @@ function recordFailure(key) {
   }
 }
 
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!username || !password) {
@@ -73,7 +73,7 @@ router.post('/login', (req, res) => {
     return res.status(429).json({ message: 'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.' });
   }
 
-  const user = one('SELECT * FROM users WHERE username = ?', username);
+  const user = await one('SELECT * FROM users WHERE username = ?', username);
   const valid = verifyPassword(password, user?.password_hash || DUMMY_HASH);
   if (!user || !user.is_active || !valid) {
     recordFailure(key);
@@ -82,7 +82,7 @@ router.post('/login', (req, res) => {
 
   failedLogins.delete(key);
   setSessionCookie(res, user);
-  issueRefresh(res, user);
+  await issueRefresh(res, user);
   res.json({
     user: {
       id: user.id,
@@ -95,29 +95,29 @@ router.post('/login', (req, res) => {
 });
 
 /** Perbarui sesi dari cookie cadangan tanpa meminta username/password. */
-router.post('/refresh', (req, res) => {
+router.post('/refresh', async (req, res) => {
   const token = parseCookies(req.headers.cookie)[REFRESH_COOKIE_NAME];
   if (!token) return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
 
   const hash = hashToken(token);
-  const row = one('SELECT * FROM refresh_sessions WHERE token_hash = ?', hash);
+  const row = await one('SELECT * FROM refresh_sessions WHERE token_hash = ?', hash);
   if (!row || row.exp < Date.now()) {
-    if (row) run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+    if (row) await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
     clearRefreshCookie(res);
     return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
   }
 
-  const user = one('SELECT * FROM users WHERE id = ?', row.user_id);
+  const user = await one('SELECT * FROM users WHERE id = ?', row.user_id);
   // Ganti password / nonaktifkan akun tetap memutus sesi lama.
   if (!user || !user.is_active || Number(user.token_version || 0) !== Number(row.ver || 0)) {
-    run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+    await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
     clearRefreshCookie(res);
     return res.status(401).json({ message: 'Sesi tidak ditemukan.' });
   }
 
-  run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+  await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
   setSessionCookie(res, user);
-  issueRefresh(res, user);
+  await issueRefresh(res, user);
   res.json({
     user: {
       id: user.id,
@@ -129,10 +129,10 @@ router.post('/refresh', (req, res) => {
   });
 });
 
-router.post('/logout', requireAuth, (req, res) => {
+router.post('/logout', requireAuth, async (req, res) => {
   // Hanya perangkat/tab ini yang logout; tab lain tidak ikut terlempar.
-  revokeSessionToken(req.sessionPayload);
-  revokeRefresh(req, res);
+  await revokeSessionToken(req.sessionPayload);
+  await revokeRefresh(req, res);
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -141,35 +141,35 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
-router.post('/change-password', requireAuth, (req, res) => {
+router.post('/change-password', requireAuth, async (req, res) => {
   const current = req.body?.current_password;
   const next = req.body?.new_password;
   if (typeof current !== 'string' || typeof next !== 'string' || next.length < 6) {
     return res.status(400).json({ message: 'Password baru minimal 6 karakter.' });
   }
 
-  const row = one('SELECT password_hash FROM users WHERE id = ?', req.user.id);
+  const row = await one('SELECT password_hash FROM users WHERE id = ?', req.user.id);
   if (!row) return res.status(401).json({ message: 'Akun tidak ditemukan. Silakan login ulang.' });
   if (!verifyPassword(current, row.password_hash)) {
     return res.status(400).json({ message: 'Password lama tidak sesuai.' });
   }
 
-  run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', hashPassword(next), req.user.id);
-  run('DELETE FROM refresh_sessions WHERE user_id = ?', req.user.id);
+  await run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', hashPassword(next), req.user.id);
+  await run('DELETE FROM refresh_sessions WHERE user_id = ?', req.user.id);
   clearSessionCookie(res);
   clearRefreshCookie(res);
   res.json({ message: 'Password berhasil diubah. Silakan login kembali.', relogin: true });
 });
 
 // Dipakai halaman admin untuk mengisi daftar pembina/anggota via select.
-router.get('/users', requireAuth, (req, res) => {
+router.get('/users', requireAuth, async (req, res) => {
   if (!['admin', 'pembina'].includes(req.user.role)) {
     return res.status(403).json({ message: 'Akses ditolak.' });
   }
   const rows =
     req.user.role === 'admin'
-      ? all("SELECT id, full_name, role, parent_id FROM users WHERE is_active = 1 ORDER BY role, full_name")
-      : all(
+      ? await all("SELECT id, full_name, role, parent_id FROM users WHERE is_active = 1 ORDER BY role, full_name")
+      : await all(
           "SELECT id, full_name, role, parent_id FROM users WHERE is_active = 1 AND (id = ? OR parent_id = ?) ORDER BY full_name",
           req.user.id,
           req.user.id

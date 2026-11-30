@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, all, one, run, insertedId } from '../db.js';
+import { all, one, run, insertedId, withTransaction } from '../db.js';
 import { hashPassword } from '../security.js';
 import { requireRole, removeUpload } from '../middleware.js';
 
@@ -11,7 +11,7 @@ function text(value, max = 100) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const role = String(req.query.role || '');
   const params = [];
   let where = '';
@@ -19,7 +19,7 @@ router.get('/', (req, res) => {
     where = 'WHERE u.role = ?';
     params.push(role);
   }
-  const rows = all(
+  const rows = await all(
     `SELECT u.id, u.username, u.full_name, u.role, u.parent_id, u.is_active, u.created_at,
             p.full_name AS parent_name
      FROM users u LEFT JOIN users p ON p.id = u.parent_id
@@ -30,7 +30,7 @@ router.get('/', (req, res) => {
   res.json({ users: rows });
 });
 
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const uname = text(req.body?.username, 50);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const name = text(req.body?.full_name, 100);
@@ -43,7 +43,7 @@ router.post('/', (req, res) => {
   if (!['anggota', 'pembina', 'admin'].includes(role)) {
     return res.status(400).json({ message: 'Peran tidak valid.' });
   }
-  if (one('SELECT id FROM users WHERE username = ?', uname)) {
+  if (await one('SELECT id FROM users WHERE username = ?', uname)) {
     return res.status(409).json({ message: 'Username sudah digunakan.' });
   }
 
@@ -53,14 +53,14 @@ router.post('/', (req, res) => {
     if (!Number.isInteger(parentId) || parentId <= 0) {
       return res.status(400).json({ message: 'Pembina tidak valid.' });
     }
-    parent = one("SELECT id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
+    parent = await one("SELECT id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
     if (!parent) return res.status(400).json({ message: 'Pembina tidak ditemukan.' });
   }
   if (role !== 'anggota' && parent) {
     return res.status(400).json({ message: 'Pembina hanya dapat ditetapkan untuk anggota.' });
   }
 
-  const result = run(
+  const result = await run(
     `INSERT INTO users (username, password_hash, full_name, role, parent_id, is_active)
      VALUES (?, ?, ?, ?, ?, 1)`,
     uname,
@@ -73,9 +73,9 @@ router.post('/', (req, res) => {
   res.status(201).json({ message: 'Pengguna berhasil ditambahkan.', id: insertedId(result) });
 });
 
-router.patch('/:id', (req, res) => {
+router.patch('/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const user = one('SELECT * FROM users WHERE id = ?', id);
+  const user = await one('SELECT * FROM users WHERE id = ?', id);
   if (!user) return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
 
   const name = req.body?.full_name === undefined ? user.full_name : text(req.body.full_name, 100);
@@ -91,7 +91,7 @@ router.patch('/:id', (req, res) => {
       if (!Number.isInteger(parentId) || parentId <= 0 || parentId === id) {
         return res.status(400).json({ message: 'Pembina tidak valid.' });
       }
-      const parent = one("SELECT id, parent_id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
+      const parent = await one("SELECT id, parent_id FROM users WHERE id = ? AND role = 'pembina' AND is_active = 1", parentId);
       if (!parent || parent.parent_id === id) {
         return res.status(400).json({ message: 'Pembina tidak ditemukan atau relasi tidak valid.' });
       }
@@ -107,7 +107,7 @@ router.patch('/:id', (req, res) => {
     return res.status(400).json({ message: 'Anda tidak dapat menonaktifkan akun sendiri.' });
   }
   if (!active && user.role === 'admin') {
-    const activeAdmins = one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1").n;
+    const activeAdmins = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1")).n;
     if (activeAdmins <= 1) {
       return res.status(400).json({ message: 'Minimal harus ada satu admin aktif.' });
     }
@@ -122,10 +122,10 @@ router.patch('/:id', (req, res) => {
 
   const credentialsChanged = !active || (typeof password === 'string' && password !== '');
   const increment = credentialsChanged ? ', token_version = token_version + 1' : '';
-  if (credentialsChanged) run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
+  if (credentialsChanged) await run('DELETE FROM refresh_sessions WHERE user_id = ?', id);
 
   if (typeof password === 'string' && password !== '') {
-    run(
+    await run(
       `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, password_hash = ?${increment} WHERE id = ?`,
       name,
       parentValue,
@@ -134,7 +134,7 @@ router.patch('/:id', (req, res) => {
       id
     );
   } else {
-    run(
+    await run(
       `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?${increment} WHERE id = ?`,
       name,
       parentValue,
@@ -147,50 +147,41 @@ router.patch('/:id', (req, res) => {
 });
 
 /** Hapus akun beserta data terkait. Akun sendiri dan admin terakhir tidak boleh dihapus. */
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'Akun tidak valid.' });
   }
-  const user = one('SELECT * FROM users WHERE id = ?', id);
+  const user = await one('SELECT * FROM users WHERE id = ?', id);
   if (!user) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
   if (user.id === req.user.id) {
     return res.status(400).json({ message: 'Anda tidak dapat menghapus akun sendiri.' });
   }
   if (user.role === 'admin') {
-    const activeAdmins = one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1").n;
+    const activeAdmins = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1")).n;
     if (activeAdmins <= 1) {
       return res.status(400).json({ message: 'Minimal harus ada satu admin aktif.' });
     }
   }
 
   const files = new Set();
-  for (const row of all('SELECT proof_path FROM attendance WHERE member_id = ? AND proof_path IS NOT NULL', id)) {
+  for (const row of await all('SELECT proof_path FROM attendance WHERE member_id = ? AND proof_path IS NOT NULL', id)) {
     files.add(row.proof_path);
   }
-  for (const row of all('SELECT file_path FROM training_proofs WHERE uploaded_by = ?', id)) {
+  for (const row of await all('SELECT file_path FROM training_proofs WHERE uploaded_by = ?', id)) {
     files.add(row.file_path);
   }
 
-  db.exec('BEGIN');
-  try {
+  await withTransaction(async () => {
     // Lepaskan referensi sebelum menghapus agar foreign key tidak menghalangi.
-    run('UPDATE sessions SET created_by = ? WHERE created_by = ?', req.user.id, id);
-    run('UPDATE attendance SET recorded_by = ? WHERE recorded_by = ?', req.user.id, id);
-    run('UPDATE attendance SET declined_by = ? WHERE declined_by = ?', req.user.id, id);
-    run('UPDATE training_proofs SET uploaded_by = ? WHERE uploaded_by = ?', req.user.id, id);
-    run('DELETE FROM users WHERE id = ?', id);
-    db.exec('COMMIT');
-  } catch (error) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // abaikan bila transaksi sudah selesai
-    }
-    throw error;
-  }
+    await run('UPDATE sessions SET created_by = ? WHERE created_by = ?', req.user.id, id);
+    await run('UPDATE attendance SET recorded_by = ? WHERE recorded_by = ?', req.user.id, id);
+    await run('UPDATE attendance SET declined_by = ? WHERE declined_by = ?', req.user.id, id);
+    await run('UPDATE training_proofs SET uploaded_by = ? WHERE uploaded_by = ?', req.user.id, id);
+    await run('DELETE FROM users WHERE id = ?', id);
+  });
 
-  for (const file of files) removeUpload(file);
+  for (const file of files) await removeUpload(file);
   res.json({ message: `Akun ${user.full_name} beserta datanya berhasil dihapus.` });
 });
 

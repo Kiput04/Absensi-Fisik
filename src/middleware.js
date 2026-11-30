@@ -2,11 +2,18 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import multer from 'multer';
-import { all, one, run } from './db.js';
+import * as database from './db.js';
 import { COOKIE_NAME, parseCookies, readSessionToken, setSessionCookie } from './security.js';
 import { MAX_PHOTO_SIZE, MAX_PHOTOS_PER_UPLOAD, UPLOAD_DIR } from './config.js';
 
-export function attachUser(req, res, next) {
+const { all, one, run } = database;
+
+/** Mode penyimpanan foto mengikuti mode database yang dipakai db.js. */
+function postgresMode() {
+  return database.DB_DRIVER === 'postgres';
+}
+
+export async function attachUser(req, res, next) {
   req.user = null;
   req.sessionPayload = null;
   try {
@@ -14,13 +21,13 @@ export function attachUser(req, res, next) {
     const payload = readSessionToken(token);
     if (!payload) return next();
 
-    const user = one(
+    const user = await one(
       `SELECT id, username, full_name, role, parent_id, is_active, token_version
        FROM users WHERE id = ?`,
       payload.uid
     );
     // Token lama otomatis tidak berlaku setelah password diubah / logout perangkat.
-    const revoked = payload.jti && one('SELECT jti FROM revoked_sessions WHERE jti = ?', payload.jti);
+    const revoked = payload.jti ? await one('SELECT jti FROM revoked_sessions WHERE jti = ?', payload.jti) : null;
     if (user && user.is_active && !revoked && Number(payload.ver || 0) === Number(user.token_version || 0)) {
       req.user = user;
       req.sessionPayload = payload;
@@ -38,10 +45,15 @@ export function attachUser(req, res, next) {
 }
 
 /** Cabut hanya token yang dipakai saat ini, bukan semua perangkat. */
-export function revokeSessionToken(payload) {
+export async function revokeSessionToken(payload) {
   if (!payload?.jti) return;
-  run('INSERT OR REPLACE INTO revoked_sessions (jti, exp) VALUES (?, ?)', payload.jti, Number(payload.exp) || Date.now());
-  run('DELETE FROM revoked_sessions WHERE exp < ?', Date.now());
+  await run(
+    `INSERT INTO revoked_sessions (jti, exp) VALUES (?, ?)
+     ON CONFLICT (jti) DO UPDATE SET exp = EXCLUDED.exp`,
+    payload.jti,
+    Number(payload.exp) || Date.now()
+  );
+  await run('DELETE FROM revoked_sessions WHERE exp < ?', Date.now());
 }
 
 export function requireAuth(req, res, next) {
@@ -67,6 +79,16 @@ const MIME_EXT = {
   'image/gif': '.gif',
   'image/heic': '.heic',
   'image/heif': '.heif',
+};
+
+const EXT_MIME = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
 };
 
 const storage = multer.diskStorage({
@@ -120,19 +142,63 @@ export function handleUploadError(err, _req, res, next) {
   next(err);
 }
 
-/** Hapus file foto yang gagal dipakai (file yatim). */
-export function removeUpload(filename) {
-  if (!filename) return;
+/** Pindahkan foto yang sudah diunggah ke penyimpanan Postgres (hapus file tmp). */
+export async function saveUpload(filename) {
+  if (!filename || !postgresMode()) return;
+  const safeName = path.basename(filename);
+  const absolute = path.join(UPLOAD_DIR, safeName);
   try {
-    fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(filename)));
+    const data = await fs.promises.readFile(absolute);
+    const mime = EXT_MIME[path.extname(safeName).toLowerCase()] || 'application/octet-stream';
+    await run(
+      `INSERT INTO photos (filename, mime, data) VALUES (?, ?, ?)
+       ON CONFLICT (filename) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data`,
+      safeName,
+      mime,
+      data
+    );
+  } finally {
+    try {
+      await fs.promises.unlink(absolute);
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn('Gagal menghapus file foto sementara:', error.message);
+    }
+  }
+}
+
+/** Baca foto dari Postgres atau dari disk (SQLite). */
+export async function readUpload(filename) {
+  if (!filename) return null;
+  const safeName = path.basename(filename);
+  if (postgresMode()) {
+    const row = await one('SELECT data FROM photos WHERE filename = ?', safeName);
+    return row?.data ?? null;
+  }
+  try {
+    return await fs.promises.readFile(path.join(UPLOAD_DIR, safeName));
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** Hapus foto yang gagal dipakai (file yatim). Aman bila sudah tidak ada. */
+export async function removeUpload(filename) {
+  if (!filename) return;
+  const safeName = path.basename(filename);
+  if (postgresMode()) {
+    await run('DELETE FROM photos WHERE filename = ?', safeName);
+  }
+  try {
+    await fs.promises.unlink(path.join(UPLOAD_DIR, safeName));
   } catch (error) {
     if (error.code !== 'ENOENT') console.warn('Gagal menghapus file foto:', error.message);
   }
 }
 
 /** Daftar anggota yang menjadi tanggungan seorang pembina. */
-export function childrenOf(parentId) {
-  return all(
+export async function childrenOf(parentId) {
+  return await all(
     `SELECT id, username, full_name, role, parent_id FROM users
      WHERE parent_id = ? AND role = 'anggota' AND is_active = 1 ORDER BY full_name`,
     parentId
@@ -152,7 +218,8 @@ export function errorHandler(err, _req, res, next) {
   if (status >= 400 && status < 500) {
     return res.status(status).json({ message: err.message || 'Permintaan tidak valid.' });
   }
-  if (String(err.code || '').startsWith('SQLITE_CONSTRAINT')) {
+  const errorCode = String(err.code || '');
+  if (errorCode.startsWith('SQLITE_CONSTRAINT') || ['23505', '23503', '23514'].includes(errorCode)) {
     return res.status(409).json({ message: 'Data berubah bersamaan. Silakan muat ulang halaman dan coba lagi.' });
   }
 

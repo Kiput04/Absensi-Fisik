@@ -1,14 +1,36 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import pg from 'pg';
 import { DB_PATH, DATA_DIR } from './config.js';
 import { hashPassword } from './security.js';
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const connectionString =
+  process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING;
 
-export const db = new DatabaseSync(DB_PATH);
+export const DB_DRIVER = connectionString ? 'postgres' : 'sqlite';
 
-db.exec(`
+// Menyimpan client transaksi agar one/all/run otomatis memakai koneksi yang
+// sama di dalam withTransaction(), tanpa perlu mengubah tiap query.
+const transactionStore = new AsyncLocalStorage();
+
+let sqliteDb;
+let pool;
+
+if (DB_DRIVER === 'postgres') {
+  const local = /localhost|127\.0\.0\.1/.test(connectionString);
+  pool = new pg.Pool({
+    connectionString,
+    ssl: local ? undefined : { rejectUnauthorized: false },
+    max: process.env.VERCEL ? 3 : 10,
+    idleTimeoutMillis: 10000,
+  });
+} else {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const { DatabaseSync } = await import('node:sqlite');
+  sqliteDb = new DatabaseSync(DB_PATH);
+}
+
+const SQLITE_SCHEMA = `
   PRAGMA foreign_keys = ON;
   PRAGMA journal_mode = WAL;
   PRAGMA busy_timeout = 5000;
@@ -24,13 +46,11 @@ db.exec(`
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  -- Logout hanya mencabut token perangkat/tab yang bersangkutan.
   CREATE TABLE IF NOT EXISTS revoked_sessions (
     jti TEXT PRIMARY KEY,
     exp INTEGER NOT NULL
   );
 
-  -- Token cadangan agar refresh halaman tidak perlu login ulang bila cookie sesi habis.
   CREATE TABLE IF NOT EXISTS refresh_sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -77,7 +97,6 @@ db.exec(`
     uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  -- Foto latihan ditujukan langsung ke pembina tertentu (mis. Baskoro atau Agus).
   CREATE TABLE IF NOT EXISTS training_proof_pembina (
     proof_id   INTEGER NOT NULL REFERENCES training_proofs(id) ON DELETE CASCADE,
     pembina_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -89,47 +108,245 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
   CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
-`);
+`;
 
-// Migrasi dari penandaan berbasis anak ke penandaan berbasis pembina.
-if (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'training_proof_members'").get()) {
-  db.exec(`
-    INSERT OR IGNORE INTO training_proof_pembina (proof_id, pembina_id)
-    SELECT tpm.proof_id, u.parent_id
-    FROM training_proof_members tpm JOIN users u ON u.id = tpm.member_id
-    WHERE u.parent_id IS NOT NULL;
-    DROP TABLE training_proof_members;
-  `);
+const POSTGRES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS users (
+    id            SERIAL PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    full_name     TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'anggota', 'pembina')),
+    parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    is_active     INTEGER NOT NULL DEFAULT 1,
+    token_version INTEGER NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE TABLE IF NOT EXISTS revoked_sessions (
+    jti TEXT PRIMARY KEY,
+    exp BIGINT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS refresh_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ver        INTEGER NOT NULL,
+    exp        BIGINT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    id            SERIAL PRIMARY KEY,
+    title         TEXT NOT NULL,
+    session_date  TEXT NOT NULL,
+    start_time    TEXT,
+    end_time      TEXT,
+    qr_token      TEXT NOT NULL UNIQUE,
+    token_version INTEGER NOT NULL DEFAULT 1,
+    status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    created_by    INTEGER NOT NULL REFERENCES users(id),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    closed_at     TIMESTAMPTZ
+  );
+
+  CREATE TABLE IF NOT EXISTS attendance (
+    id           SERIAL PRIMARY KEY,
+    session_id   INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    member_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status       TEXT NOT NULL CHECK (status IN ('hadir', 'izin', 'sakit', 'alfa')),
+    source       TEXT NOT NULL DEFAULT 'self' CHECK (source IN ('self', 'admin')),
+    note         TEXT,
+    proof_path   TEXT,
+    recorded_by  INTEGER REFERENCES users(id),
+    recorded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    declined_at  TIMESTAMPTZ,
+    declined_by  INTEGER REFERENCES users(id),
+    UNIQUE (session_id, member_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS training_proofs (
+    id          SERIAL PRIMARY KEY,
+    session_id  INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    uploaded_by INTEGER NOT NULL REFERENCES users(id),
+    file_path   TEXT NOT NULL,
+    file_size   INTEGER NOT NULL,
+    note        TEXT,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE TABLE IF NOT EXISTS training_proof_pembina (
+    proof_id   INTEGER NOT NULL REFERENCES training_proofs(id) ON DELETE CASCADE,
+    pembina_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (proof_id, pembina_id)
+  );
+
+  -- Foto disimpan sebagai BYTEA agar tetap awet di serverless.
+  CREATE TABLE IF NOT EXISTS photos (
+    filename    TEXT PRIMARY KEY,
+    mime        TEXT NOT NULL,
+    data        BYTEA NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_attendance_session ON attendance(session_id);
+  CREATE INDEX IF NOT EXISTS idx_attendance_member ON attendance(member_id);
+  CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
+  CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
+  CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
+`;
+
+/** Ubah placeholder `?` menjadi `$1, $2, ...` dan beberapa fungsi SQLite ke Postgres. */
+function toPostgres(sql, params) {
+  let index = 0;
+  let text = '';
+  let quoted = false;
+
+  for (let i = 0; i < sql.length; i += 1) {
+    const char = sql[i];
+    if (char === "'") {
+      if (quoted && sql[i + 1] === "'") {
+        text += "''";
+        i += 1;
+        continue;
+      }
+      quoted = !quoted;
+      text += char;
+      continue;
+    }
+    if (!quoted && char === '?') {
+      index += 1;
+      text += `$${index}`;
+      continue;
+    }
+    text += char;
+  }
+
+  text = text
+    .replace(/\bdatetime\('now'\)/g, 'NOW()')
+    .replace(/date\(u\.created_at\)/g, "TO_CHAR(u.created_at, 'YYYY-MM-DD')")
+    .replace(/SUM\((\w+)\s*=\s*'([^']+)'\)/g, "SUM(CASE WHEN $1 = '$2' THEN 1 ELSE 0 END)")
+    .replace(
+      /INSERT OR REPLACE INTO revoked_sessions \(jti, exp\) VALUES \(\$1, \$2\)/g,
+      'INSERT INTO revoked_sessions (jti, exp) VALUES ($1, $2) ON CONFLICT (jti) DO UPDATE SET exp = EXCLUDED.exp'
+    )
+    .replace(/\bINSERT OR REPLACE INTO\b/g, 'INSERT INTO')
+    .replace(/\bINSERT OR IGNORE INTO\b/g, 'INSERT INTO');
+
+  return { text, values: params };
 }
 
-// Migrasi ringan: versi token untuk mencabut sesi lama saat password diubah.
-const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
-if (!userColumns.includes('token_version')) {
-  db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0');
+const ID_TABLES = new Set(['users', 'sessions', 'attendance', 'training_proofs']);
+
+function executor() {
+  return transactionStore.getStore() || pool;
 }
 
-// Akun admin awal. Ganti password setelah login pertama.
-const adminCount = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1").get().n;
-if (adminCount === 0) {
-  db.prepare(
-    `INSERT INTO users (username, password_hash, full_name, role, is_active)
-     VALUES (?, ?, ?, 'admin', 1)`
-  ).run('admin', hashPassword('admin123'), 'Administrator');
-  console.log('Akun admin awal dibuat: username=admin password=admin123');
+export async function one(sql, ...params) {
+  if (DB_DRIVER === 'sqlite') return sqliteDb.prepare(sql).get(...params) || undefined;
+  const { text, values } = toPostgres(sql, params);
+  const result = await executor().query(text, values);
+  return result.rows[0] || undefined;
 }
 
-export function one(sql, ...params) {
-  return db.prepare(sql).get(...params);
+export async function all(sql, ...params) {
+  if (DB_DRIVER === 'sqlite') return sqliteDb.prepare(sql).all(...params);
+  const { text, values } = toPostgres(sql, params);
+  const result = await executor().query(text, values);
+  return result.rows;
 }
 
-export function all(sql, ...params) {
-  return db.prepare(sql).all(...params);
-}
+export async function run(sql, ...params) {
+  if (DB_DRIVER === 'sqlite') {
+    const result = sqliteDb.prepare(sql).run(...params);
+    return { lastInsertRowid: result.lastInsertRowid, rowCount: result.changes };
+  }
 
-export function run(sql, ...params) {
-  return db.prepare(sql).run(...params);
+  let { text, values } = toPostgres(sql, params);
+  const table = text.match(/^\s*INSERT\s+INTO\s+(\w+)/i)?.[1];
+  if (table && ID_TABLES.has(table) && !/\bRETURNING\b/i.test(text)) {
+    text += ' RETURNING id';
+  }
+  const result = await executor().query(text, values);
+  return {
+    lastInsertRowid: result.rows?.[0]?.id,
+    rowCount: result.rowCount,
+    rows: result.rows,
+  };
 }
 
 export function insertedId(result) {
   return Number(result.lastInsertRowid);
 }
+
+export async function withTransaction(callback) {
+  if (DB_DRIVER === 'sqlite') {
+    sqliteDb.exec('BEGIN');
+    try {
+      const value = await callback();
+      sqliteDb.exec('COMMIT');
+      return value;
+    } catch (error) {
+      try {
+        sqliteDb.exec('ROLLBACK');
+      } catch {
+        // abaikan bila transaksi sudah selesai
+      }
+      throw error;
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const value = await transactionStore.run(client, () => callback());
+    await client.query('COMMIT');
+    return value;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // abaikan bila transaksi sudah selesai
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function initialize() {
+  if (DB_DRIVER === 'postgres') {
+    await pool.query(POSTGRES_SCHEMA);
+  } else {
+    sqliteDb.exec(SQLITE_SCHEMA);
+
+    // Migrasi dari penandaan berbasis anak ke penandaan berbasis pembina.
+    if (await one("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'training_proof_members'")) {
+      sqliteDb.exec(`
+        INSERT OR IGNORE INTO training_proof_pembina (proof_id, pembina_id)
+        SELECT tpm.proof_id, u.parent_id
+        FROM training_proof_members tpm JOIN users u ON u.id = tpm.member_id
+        WHERE u.parent_id IS NOT NULL;
+        DROP TABLE training_proof_members;
+      `);
+    }
+
+    const userColumns = sqliteDb.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+    if (!userColumns.includes('token_version')) {
+      sqliteDb.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0');
+    }
+  }
+
+  const adminCount = (await one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND is_active = 1")).n;
+  if (process.env.SKIP_ADMIN_SEED !== '1' && Number(adminCount) === 0) {
+    await run(
+      `INSERT INTO users (username, password_hash, full_name, role, is_active)
+       VALUES (?, ?, ?, 'admin', 1)`,
+      'admin',
+      hashPassword('admin123'),
+      'Administrator'
+    );
+    console.log('Akun admin awal dibuat: username=admin password=admin123');
+  }
+}
+
+await initialize();

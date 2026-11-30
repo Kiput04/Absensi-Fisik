@@ -61,8 +61,9 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `PORT` | Port server (local) | `3000` |
 | `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
-| `ABSENSI_DATA_DIR` | Folder database (opsional, untuk mengubah lokasi default) | `data/` di local, `/tmp/absensi-fisik/data` di Vercel |
-| `ABSENSI_UPLOAD_DIR` | Folder foto (opsional, untuk mengubah lokasi default) | `uploads/` di local, `/tmp/absensi-fisik/uploads` di Vercel |
+| `DATABASE_URL` / `POSTGRES_URL` | Connection string Postgres (Vercel Postgres / Neon). **Isi ini di Vercel untuk data permanen.** | kosong → pakai SQLite lokal / `/tmp` saat di Vercel |
+| `ABSENSI_DATA_DIR` | Folder database SQLite (opsional, hanya saat tanpa `DATABASE_URL`) | `data/` di local, `/tmp/absensi-fisik/data` di Vercel |
+| `ABSENSI_UPLOAD_DIR` | Folder foto (opsional, hanya saat tanpa `DATABASE_URL`) | `uploads/` di local, `/tmp/absensi-fisik/uploads` di Vercel |
 
 ### Agar QR bisa dipindai ponsel
 
@@ -84,23 +85,33 @@ $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 
 Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
-## Deploy ke Vercel (mode uji coba)
+## Deploy ke Vercel dengan Postgres
 
-Proyek ini bisa di-deploy ke Vercel tanpa mengubah cara menjalankannya di lokal.
-
-1. Impor repository GitHub ke Vercel. Biarkan **Root Directory** pada folder proyek (yang berisi `package.json`), dan **Framework Preset** = *Other*. Tidak perlu build command khusus.
-2. Tambahkan environment variable di Project Settings → Environment Variables:
+1. Buat database di **Vercel Postgres** atau **Neon**, lalu salin connection string-nya.
+2. Impor repository GitHub ke Vercel. Biarkan **Root Directory** pada folder proyek (yang berisi `package.json`), dan **Framework Preset** = *Other*. Tidak perlu build command khusus.
+3. Tambahkan environment variable di Project Settings → Environment Variables:
+   - `DATABASE_URL` = connection string Postgres (Vercel Postgres juga menyediakan `POSTGRES_URL`; keduanya didukung).
    - `PUBLIC_ORIGIN` = `https://<nama-project>.vercel.app` (atau domain custom kamu). Ini dipakai sebagai alamat di QR.
-   - `SESSION_SECRET` = string acak minimal 32 karakter, misalnya hasil dari `openssl rand -hex 32`. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
-3. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express.
+   - `SESSION_SECRET` = string acak minimal 32 karakter. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
+4. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express. Skema tabel dibuat otomatis saat pertama kali dijalankan.
 
-**Batasan penting:** Vercel Functions bersifat stateless dan filesystem-nya read-only. Aplikasi otomatis memakai `/tmp` untuk database dan foto saat variabel `VERCEL` terdeteksi, jadi **data & foto bisa hilang kapan saja** ketika function di-restart atau scale ke instance lain. Akun admin awal (`admin` / `admin123`) juga akan dibuat ulang setelah data hilang. Mode ini cocok untuk mencoba deploy, **belum untuk penggunaan serius**. Untuk produksi, database dan foto perlu dipindah ke layanan eksternal (mis. Postgres + object storage).
+Database dan foto (disimpan sebagai `BYTEA` di tabel `photos`) kini permanen dan shared antar instance. Tanpa `DATABASE_URL`, aplikasi masih bisa dipakai untuk uji coba memakai SQLite di `/tmp`, tetapi datanya bisa hilang saat function restart.
+
+### Migrasi data lokal ke Postgres
+
+Jalankan dari komputer yang punya `data/absensi.db` dan folder `uploads/`:
+
+```powershell
+$env:DATABASE_URL="postgres://..."
+node scripts/migrate-to-postgres.mjs
+```
+
+Skrip ini menyalin users, sesi, absensi, foto bukti, dan file foto. Secara default ia berhenti bila database tujuan sudah berisi data; set `$env:MIGRATE_FORCE="1"` untuk menimpa. Setelah migrasi, hapus `SESSION_SECRET` lama atau tetap pakai nilai yang sama agar cookie pengguna tidak ter-logout.
 
 Catatan lain:
 
-- Aplikasi memakai modul `node:sqlite`, jadi pastikan Node.js deployment minimal 22.5 (Vercel default saat ini: 24.x).
 - Vercel membatasi ukuran body request sekitar **4,5 MB**. Foto 3 MB masih muat kalau diunggah satu per satu; mengirim banyak foto sekaligus bisa ditolak Vercel sebelum sampai ke aplikasi. Untuk sementara, pilih satu foto per pengiriman.
-- Karena tiap instance punya `/tmp` sendiri, foto yang diunggah di satu instance belum tentu bisa dibuka jika request berikutnya dilayani instance lain. Ini bagian dari batasan mode uji coba di atas.
+- Node.js deployment disarankan 24.x (default Vercel saat ini). Tanpa `DATABASE_URL`, modul `node:sqlite` tetap dibutuhkan (minimal 22.5).
 
 ## Struktur proyek
 
@@ -111,11 +122,13 @@ vercel.json        rewrite semua request ke Express + sertakan folder public/
 src/
   app.js           inisialisasi Express & rute API (dipakai lokal dan Vercel)
   config.js        konfigurasi path, batas ukuran foto, kunci sesi
-  db.js            skema SQLite & akun admin awal
+  db.js            adapter Postgres/SQLite, skema & akun admin awal
   security.js      hash password (scrypt) dan cookie bertanda tangan
   middleware.js    autentikasi, peran, upload foto, penanganan error
   helpers.js       hak akses & perhitungan rekap
   routes/          endpoint auth, users, sessions, attendance, proofs
+scripts/
+  migrate-to-postgres.mjs  migrasi data lokal ke Postgres
 public/
   index.html       aplikasi utama (login + dashboard per peran)
   absen.html       halaman tujuan QR
