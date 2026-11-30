@@ -213,6 +213,9 @@ async function handleSignupError(res, error) {
   return res.status(502).json({ message: 'Pendaftaran gagal. Silakan coba lagi.' });
 }
 
+// Kalau URL signup dibuka di address bar (GET), arahkan ke halaman yang punya form.
+router.get('/signup', (_req, res) => res.redirect(303, '/'));
+
 router.post('/signup', async (req, res) => {
   try {
     const { user } = await registerWithNeon(req);
