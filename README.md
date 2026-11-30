@@ -61,7 +61,6 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `PORT` | Port server (local) | `3000` |
 | `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
-| `ARCJET_KEY` | API key Arcjet untuk Shield, bot detection, dan rate limit. Kosongkan untuk memakai rate limiter lokal. | kosong |
 | `ALLOWED_ORIGINS` | Daftar origin web yang boleh memanggil API (dipisah koma). Native app tanpa header `Origin` tetap diperbolehkan. | `PUBLIC_ORIGIN` |
 | `FORCE_HTTPS` | Paksa HTTPS di luar Vercel (mis. di belakang reverse proxy sendiri). | `false` |
 | `DATABASE_URL` / `POSTGRES_URL` | Connection string Postgres (Vercel Postgres / Neon). **Isi ini di Vercel untuk data permanen.** | kosong → pakai SQLite lokal / `/tmp` saat di Vercel |
@@ -90,10 +89,10 @@ Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC
 
 ## Keamanan
 
-- **Arcjet** (`@arcjet/node`): Shield (SQLi/XSS/path traversal), deteksi bot, dan rate limit. Pasang `ARCJET_KEY` di Vercel. Tanpa key, aplikasi tetap memakai rate limiter lokal per IP.
+- **Local Shield** (`src/local-shield.js`): deteksi pola SQLi/XSS/path traversal, bot otomatis, dan rate limit 300 req/menit per IP (20 untuk auth). Berjalan tanpa akun atau API key eksternal, jadi tidak ada lagi proses sign-up Arcjet yang mengganggu.
 - **Helmet + CSP**: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan Content-Security-Policy yang hanya mengizinkan aset same-origin (plus `data:`/`blob:` untuk QR & kamera).
 - **HTTPS wajib** di Vercel. API mobile akan menolak request HTTP dengan 403.
-- **CORS ketat**: hanya origin di `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN` yang boleh memanggil API dari browser. Request native tanpa `Origin` diperbolehkan.
+- **CORS ketat**: origin yang diizinkan adalah host request sendiri + daftar `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN`. Request native tanpa `Origin` diperbolehkan.
 - **Upload foto**: tipe MIME dan tanda tangan file (magic bytes) diperiksa, ukuran maksimal 3 MB/file, nama file dihasilkan server.
 - Token disimpan **ter-hash** (SHA-256) di database; tidak ada token mentah yang tersimpan.
 
@@ -133,10 +132,8 @@ Panduan untuk aplikasi iOS/Android:
 2. Impor repository GitHub ke Vercel. Biarkan **Root Directory** pada folder proyek (yang berisi `package.json`), dan **Framework Preset** = *Other*. Tidak perlu build command khusus.
 3. Tambahkan environment variable di Project Settings → Environment Variables:
    - `DATABASE_URL` = connection string Postgres (Vercel Postgres juga menyediakan `POSTGRES_URL`; keduanya didukung).
-   - `PUBLIC_ORIGIN` = `https://<nama-project>.vercel.app` (atau domain custom kamu). Ini dipakai sebagai alamat di QR.
    - `SESSION_SECRET` = string acak minimal 32 karakter. Tanpa ini, kunci dibuat ulang setiap kali function restart sehingga user bisa ter-logout.
-   - `ARCJET_KEY` = API key Arcjet (opsional, tapi disarankan).
-   - `ALLOWED_ORIGINS` = origin web yang diizinkan, mis. `https://nama-project.vercel.app`.
+   - `PUBLIC_ORIGIN` / `ALLOWED_ORIGINS` = opsional; kosongkan untuk memakai host request secara otomatis.
 4. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express. Skema tabel dibuat otomatis saat pertama kali dijalankan.
 
 Database dan foto (disimpan sebagai `BYTEA` di tabel `photos`) kini permanen dan shared antar instance. Tanpa `DATABASE_URL`, aplikasi masih bisa dipakai untuk uji coba memakai SQLite di `/tmp`, tetapi datanya bisa hilang saat function restart.
@@ -165,7 +162,8 @@ server.js          entry point lokal (npm start / npm run dev)
 api/index.js       entry point Vercel Functions
 vercel.json        rewrite semua request ke Express + sertakan folder public/
 src/
-  app.js           Express + Helmet, CORS, Arcjet, HTTPS enforcement
+  app.js           Express + Helmet, CORS, HTTPS enforcement
+  local-shield.js  WAF, bot detection & rate limit lokal
   mobile-auth.js   token Bearer untuk iOS/Android + device binding
   config.js        konfigurasi path, batas ukuran foto, kunci sesi
   db.js            adapter Postgres/SQLite, skema & akun admin awal
