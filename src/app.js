@@ -1,5 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
+import arcjet, { detectBot, shield, slidingWindow } from '@arcjet/node';
 import { PUBLIC_DIR } from './config.js';
 import { DB_DRIVER } from './db.js';
 import { attachUser, errorHandler } from './middleware.js';
@@ -82,6 +83,42 @@ app.use((req, res, next) => {
 /** WAF + bot detection lokal; bekerja tanpa akun/API key eksternal. */
 app.use(localShield);
 
+/** Arcjet opsional: aktif otomatis bila ARCJET_KEY diisi. Gagal → tetap lanjut. */
+const arcjetKey = process.env.ARCJET_KEY;
+const aj = arcjetKey
+  ? arcjet({
+      key: arcjetKey,
+      rules: [shield({ mode: 'LIVE' }), slidingWindow({ mode: 'LIVE', interval: 60, max: 300 })],
+    })
+  : null;
+const ajBot = arcjetKey
+  ? arcjet({ key: arcjetKey, rules: [detectBot({ mode: 'LIVE', allow: ['CATEGORY:SEARCH_ENGINE'] })] })
+  : null;
+
+async function protectWith(instance, req, res, next) {
+  if (!instance) return next();
+  try {
+    const decision = await instance.protect(req);
+    if (decision.isErrored()) return next();
+    if (decision.isDenied()) {
+      const status = decision.reason.isRateLimit() ? 429 : 403;
+      return res.status(status).json({
+        message: status === 429 ? 'Terlalu banyak permintaan. Coba lagi sebentar.' : 'Permintaan ditolak.',
+      });
+    }
+  } catch {
+    // Arcjet tidak boleh mematikan aplikasi; local shield tetap aktif.
+  }
+  next();
+}
+
+app.use((req, res, next) => protectWith(aj, req, res, next));
+app.use((req, res, next) =>
+  /^Bearer\s+/i.test(String(req.headers.authorization || ''))
+    ? next()
+    : protectWith(ajBot, req, res, next)
+);
+
 /** Rate limit: 300 req/menit per IP, 20 req/menit untuk endpoint auth. */
 app.use(createLimiter({ max: 300, windowMs: 60_000 }));
 app.use('/api/auth', createLimiter({ max: 20, windowMs: 60_000 }));
@@ -91,7 +128,11 @@ app.use(express.urlencoded({ extended: false }));
 app.use(attachUser);
 
 app.get('/api/health', (_req, res) =>
-  res.json({ ok: true, database: DB_DRIVER, security: 'local-shield' })
+  res.json({
+    ok: true,
+    database: DB_DRIVER,
+    security: arcjetKey ? 'arcjet+local-shield' : 'local-shield',
+  })
 );
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

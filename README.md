@@ -61,6 +61,7 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `PORT` | Port server (local) | `3000` |
 | `PUBLIC_ORIGIN` | Alamat yang ditulis ke dalam QR, mis. `https://absensi-xyz.vercel.app` (wajib jika memakai domain/proxy) | otomatis memakai IP LAN komputer saat admin membuka lewat `localhost`, atau host HTTPS request saat di Vercel |
 | `SESSION_SECRET` | Kunci penandatanganan cookie sesi. **Disarankan diisi di Vercel** agar login tidak ter-logout saat function restart. | dibuat otomatis di `data/secret.key` |
+| `ARCJET_KEY` | Opsional. Aktifkan Shield + bot detection Arcjet bila sudah punya `ajkey_...`. | kosong → local shield |
 | `ALLOWED_ORIGINS` | Daftar origin web yang boleh memanggil API (dipisah koma). Native app tanpa header `Origin` tetap diperbolehkan. | `PUBLIC_ORIGIN` |
 | `FORCE_HTTPS` | Paksa HTTPS di luar Vercel (mis. di belakang reverse proxy sendiri). | `false` |
 | `DATABASE_URL` / `POSTGRES_URL` | Connection string Postgres (Vercel Postgres / Neon). **Isi ini di Vercel untuk data permanen.** | kosong → pakai SQLite lokal / `/tmp` saat di Vercel |
@@ -89,7 +90,8 @@ Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC
 
 ## Keamanan
 
-- **Local Shield** (`src/local-shield.js`): deteksi pola SQLi/XSS/path traversal, bot otomatis, dan rate limit 300 req/menit per IP (20 untuk auth). Berjalan tanpa akun atau API key eksternal, jadi tidak ada lagi proses sign-up Arcjet yang mengganggu.
+- **Local Shield** (`src/local-shield.js`): deteksi pola SQLi/XSS/path traversal, bot otomatis, dan rate limit 300 req/menit per IP (20 untuk auth). Berjalan tanpa akun atau API key eksternal, jadi aplikasi tetap aman walau Arcjet belum aktif.
+- **Arcjet opsional**: cukup isi `ARCJET_KEY` (`ajkey_...`) — Shield, bot detection, dan rate limit cloud langsung aktif tanpa ubah kode. Bila key tidak ada atau layanan Arcjet error, aplikasi otomatis memakai local shield (*fail-open*).
 - **Helmet + CSP**: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan Content-Security-Policy yang hanya mengizinkan aset same-origin (plus `data:`/`blob:` untuk QR & kamera).
 - **HTTPS wajib** di Vercel. API mobile akan menolak request HTTP dengan 403.
 - **CORS ketat**: origin yang diizinkan adalah host request sendiri + daftar `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN`. Request native tanpa `Origin` diperbolehkan.
