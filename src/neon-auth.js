@@ -48,11 +48,7 @@ async function post(path, body, req) {
   } catch {
     data = {};
   }
-  if (!response.ok || data.error) {
-    const failure = friendlyError(data, response);
-    failure.message += ` (origin=${origin})`;
-    throw failure;
-  }
+  if (!response.ok || data.error) throw friendlyError(data, response);
   return data;
 }
 
