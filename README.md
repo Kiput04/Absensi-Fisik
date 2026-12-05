@@ -98,25 +98,15 @@ $env:PUBLIC_ORIGIN="http://192.168.1.10:3000"; npm start
 
 Saat di-deploy dengan HTTPS, cookie otomatis memakai `secure: true` bila `PUBLIC_ORIGIN` diawali `https:` atau `NODE_ENV=production`.
 
-### Daftar akun dengan email (Neon Auth)
+### Pendaftaran akun
 
-Halaman masuk punya tautan **Daftar dengan email**. Alurnya:
+Pendaftaran mandiri dimatikan. Akun anggota/pembina/admin dibuat oleh **admin** atau **superadmin** lewat menu **Anggota & Pembina**. Endpoint lama `POST /api/auth/signup` dan `POST /api/auth/mobile/signup` sekarang mengembalikan `403`.
 
-1. Browser mengirim `POST /api/auth/signup` berisi `full_name`, `email`, `password` (minimal 8 karakter).
-2. Identitas dibuat di **Neon Auth** (Managed Better Auth), lalu profil aplikasi dibuat di tabel `users` dengan peran `anggota`, terhubung lewat `neon_user_id`.
-3. Cookie sesi aplikasi langsung dibuat, sehingga user tidak perlu login ulang.
-4. Login berikutnya bisa memakai email + password yang sama lewat `POST /api/auth/login` (username juga tetap bisa dipakai akun lama).
-
-Menyiapkan Neon Auth:
+Catatan integrasi: project masih menyimpan konfigurasi Neon Auth untuk verifikasi email+password akun yang terhubung `neon_user_id` (jika ada). Menambah trusted domain tetap berguna untuk integrasi OAuth/Neon Auth lain:
 
 ```powershell
-npm install -g neon@latest
-neon init -y --project-id <project-id> --branch production --services postgres,auth
-neon deploy
 neon neon-auth domain add https://<domain-atau-project>.vercel.app
 ```
-
-`neon deploy` menaruh `DATABASE_URL`, `NEON_AUTH_BASE_URL`, dan `NEON_AUTH_JWKS_URL` ke `.env`. Domain yang dipakai browser harus ditambahkan sebagai trusted domain; untuk pengembangan lokal, `localhost` sudah diizinkan oleh Neon.
 
 ## Keamanan
 
@@ -136,7 +126,7 @@ Gunakan Bearer token, bukan cookie. Semua endpoint `/api/*` menerima header `Aut
 
 | Endpoint | Fungsi |
 | --- | --- |
-| `POST /api/auth/mobile/signup` | Body `{ full_name, email, password }`, header `X-Device-Id`. Daftar via Neon Auth langsung dapat token Bearer. |
+| `POST /api/auth/mobile/signup` | Dinonaktifkan (`403`). Akun dibuat oleh admin/superadmin. |
 | `POST /api/auth/mobile/login` | Body `{ username, password }`, header `X-Device-Id`. Email + password akun Neon Auth juga diterima. Mengembalikan `access_token`, `refresh_token`, `expires_in`, `device_id`, `user`. |
 | `POST /api/auth/mobile/refresh` | Body `{ refresh_token }`, header `X-Device-Id`. Memutar token; device beda mencabut semua sesi mobile. |
 | `POST /api/auth/mobile/logout` | Mencabut token perangkat yang sedang dipakai. |

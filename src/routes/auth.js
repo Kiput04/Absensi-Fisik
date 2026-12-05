@@ -206,31 +206,16 @@ async function handleSignupError(res, error) {
   return res.status(502).json({ message: 'Pendaftaran gagal. Silakan coba lagi.' });
 }
 
-// Kalau URL signup dibuka di address bar (GET), arahkan ke halaman yang punya form.
-router.get('/signup', (_req, res) => res.redirect(303, '/'));
+function disabledSignup(_req, res) {
+  return res.status(403).json({
+    message: 'Pendaftaran mandiri dinonaktifkan. Minta admin atau superadmin membuat akun Anda.',
+  });
+}
 
-router.post('/signup', async (req, res) => {
-  try {
-    const { user } = await registerWithNeon(req);
-    setSessionCookie(res, user);
-    await issueRefresh(res, user);
-    res.json({ user: publicUser(user) });
-  } catch (error) {
-    await handleSignupError(res, error);
-  }
-});
-
-/** Daftar email dari aplikasi native: langsung dapat token Bearer. */
-router.post('/mobile/signup', async (req, res) => {
-  try {
-    const { user } = await registerWithNeon(req);
-    const deviceId = normalizeDeviceId(req.get('x-device-id'));
-    res.set('Cache-Control', 'no-store');
-    res.json(await issueMobileTokens(user, deviceId));
-  } catch (error) {
-    await handleSignupError(res, error);
-  }
-});
+// Pendaftaran mandiri dimatikan: akun dibuat oleh admin/superadmin.
+router.get('/signup', disabledSignup);
+router.post('/signup', disabledSignup);
+router.post('/mobile/signup', disabledSignup);
 
 /** Login untuk aplikasi native iOS/Android: token Bearer + refresh token. */
 router.post('/mobile/login', async (req, res) => {

@@ -5,7 +5,6 @@ const sessionId = Number(params.get('session'));
 const token = params.get('token') || '';
 
 const loginBox = document.getElementById('scan-login');
-const signupBox = document.getElementById('scan-signup');
 const sessionBox = document.getElementById('scan-session');
 const infoBox = document.getElementById('session-info');
 const errorBox = document.getElementById('scan-error');
@@ -33,52 +32,6 @@ async function showSession() {
   button.disabled = session.status === 'closed' || Boolean(own?.declined_at) || status === 'hadir';
   button.textContent = status === 'hadir' ? '✓ Sudah Hadir' : '✓ Saya Hadir';
 }
-
-function showLoginForm() {
-  loginBox.classList.remove('hidden');
-  signupBox.classList.add('hidden');
-  errorBox.classList.add('hidden');
-}
-
-document.getElementById('scan-show-signup').addEventListener('click', (event) => {
-  event.preventDefault();
-  loginBox.classList.add('hidden');
-  signupBox.classList.remove('hidden');
-  errorBox.classList.add('hidden');
-  document.getElementById('scan-name').focus();
-});
-
-document.getElementById('scan-show-login').addEventListener('click', (event) => {
-  event.preventDefault();
-  showLoginForm();
-  document.getElementById('username').focus();
-});
-
-document.getElementById('scan-signup-btn').addEventListener('click', async () => {
-  const button = document.getElementById('scan-signup-btn');
-  button.disabled = true;
-  button.textContent = 'Mendaftar…';
-  try {
-    const data = await api('/auth/signup', {
-      method: 'POST',
-      body: {
-        full_name: document.getElementById('scan-name').value.trim(),
-        email: document.getElementById('scan-email').value.trim(),
-        password: document.getElementById('scan-password').value,
-      },
-    });
-    if (data.user.role !== 'anggota') {
-      showError('Akun baru harus berperan sebagai anggota.');
-      return;
-    }
-    await showSession();
-  } catch (error) {
-    showError(error.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = 'Daftar & lihat sesi';
-  }
-});
 
 document.getElementById('login-btn').addEventListener('click', async () => {
   try {
