@@ -36,7 +36,7 @@ export async function attachUser(req, res, next) {
     if (!payload) return next();
 
     const user = await one(
-      `SELECT id, username, full_name, role, parent_id, is_active, is_superadmin, token_version
+      `SELECT id, username, full_name, gender, role, parent_id, is_active, is_superadmin, token_version
        FROM users WHERE id = ?`,
       payload.uid
     );

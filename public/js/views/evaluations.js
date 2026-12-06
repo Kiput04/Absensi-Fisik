@@ -1,0 +1,165 @@
+﻿import { api, emptyState, escapeHtml, formatDate, showToast, statusBadge } from '../core.js';
+
+const SAMAPTA = {
+  A: { title: 'Samapta A', desc: 'Lari 12 menit.' },
+  B: { title: 'Samapta B', desc: 'Pull Up / Chinning, Sit Up, Push Up, Shuttle Run (6x10 m).' },
+  C: { title: 'Samapta C', desc: 'Renang 25 meter.' },
+};
+
+function gradeBadge(score) {
+  if (score === null || score === undefined) return '<span class="badge badge-none">-</span>';
+  const cls = score >= 81 ? 'hadir' : score >= 61 ? 'sakit' : score >= 41 ? 'izin' : 'alfa';
+  return `<span class="badge badge-${cls}">${Number(score).toFixed(1)}</span>`;
+}
+
+function itemInput(item, value = '') {
+  const step = item.key === 'shuttle_run' || item.key === 'renang_detik' ? '0.1' : '1';
+  return `<label for="ev-${item.key}">${escapeHtml(item.label)} <small class="muted">(${escapeHtml(item.unit)})</small></label>
+    <input id="ev-${item.key}" name="${item.key}" type="number" min="0" step="${step}" placeholder="${escapeHtml(item.placeholder)}" value="${value}">`;
+}
+
+function scoreCell(raw, score, unit) {
+  if (raw === null || raw === undefined || raw === '') return '<td class="muted">-</td>';
+  return `<td><strong>${escapeHtml(raw)}</strong> <small class="muted">${escapeHtml(unit)}</small><br>${gradeBadge(score)}</td>`;
+}
+
+export async function renderEvaluations(container, currentUser) {
+  const isAdmin = Boolean(currentUser?.is_superadmin || currentUser?.role === 'admin');
+  const [{ evaluations }, metaResp, usersResp] = await Promise.all([
+    api('/evaluations'),
+    api('/evaluations/meta'),
+    isAdmin ? api('/users?role=anggota') : Promise.resolve({ users: [] }),
+  ]);
+
+  const members = (usersResp.users || []).filter((u) => u.is_active);
+  const items = metaResp.items || [];
+  const by = (key) => items.find((i) => i.key === key);
+  const groups = ['A', 'B', 'C'].map((k) => ({ key: k, ...SAMAPTA[k], items: items.filter((i) => i.samapta === k) }));
+
+  container.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h2>Evaluasi Samapta</h2>
+        <p class="muted">Penilaian mengacu tabel penerimaan Polri (tanpa usia), dibedakan jenis kelamin.</p>
+      </div>
+    </div>
+
+    ${isAdmin ? `
+    <div class="card">
+      <h3>Input hasil evaluasi</h3>
+      <form id="eval-form">
+        <div class="form-row">
+          <div>
+            <label for="ev-member">Anggota</label>
+            <select id="ev-member" name="member_id" required>
+              <option value="">Pilih anggota...</option>
+              ${members.map((m) => `<option value="${m.id}" data-gender="${escapeHtml(m.gender || '')}">${escapeHtml(m.full_name)}${m.gender ? ` (${escapeHtml(m.gender)})` : ''}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label for="ev-gender">Jenis kelamin</label>
+            <select id="ev-gender" name="gender" required>
+              <option value="">Pilih...</option>
+              <option value="pria">Pria</option>
+              <option value="wanita">Wanita</option>
+            </select>
+          </div>
+          <div>
+            <label for="ev-date">Tanggal</label>
+            <input id="ev-date" name="eval_date" type="date" value="${new Date().toISOString().slice(0, 10)}" required>
+          </div>
+        </div>
+
+        ${groups.map((g) => `
+          <div class="eval-group">
+            <h4>${escapeHtml(g.title)} <small class="muted">— ${escapeHtml(g.desc)}</small></h4>
+            <div class="form-row">
+              ${g.items.map((item) => `<div>${itemInput(item)}</div>`).join('')}
+            </div>
+          </div>`).join('')}
+
+        <label for="ev-note">Catatan (opsional)</label>
+        <input id="ev-note" name="note" maxlength="300" placeholder="Catatan evaluator">
+        <div class="btn-row"><button class="btn btn-primary" type="submit">Simpan Evaluasi</button></div>
+      </form>
+    </div>` : ''}
+
+    <div class="card">
+      <h3>Riwayat evaluasi</h3>
+      ${!evaluations.length ? emptyState('Belum ada data evaluasi samapta.') : `
+      <div class="table-wrap"><table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Anggota</th>
+            <th>JK</th>
+            <th>Samapta A<br><small class="muted">Lari 12'</small></th>
+            <th>Samapta B<br><small class="muted">Pull/Sit/Push/Run</small></th>
+            <th>Samapta C<br><small class="muted">Renang 25m</small></th>
+            <th>Nilai akhir</th>
+            ${isAdmin ? '<th></th>' : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${evaluations.map((ev) => `
+            <tr>
+              <td>${formatDate(ev.eval_date)}</td>
+              <td><strong>${escapeHtml(ev.member_name)}</strong>${ev.note ? `<br><small class="muted">${escapeHtml(ev.note)}</small>` : ''}</td>
+              <td>${escapeHtml(ev.gender || '-')}</td>
+              ${scoreCell(ev.lari_meter, ev.scores?.samaptaA, 'm')}
+              <td>
+                <div class="eval-b-items">
+                  ${['pull_up','sit_up','push_up','shuttle_run'].map((k) => {
+                    const it = by(k); const raw = ev[k]; const sc = ev.scores?.detail?.[k];
+                    return `<span class="muted">${escapeHtml(it?.label || k)}:</span> ${raw ?? '-'} ${gradeBadge(sc)}`;
+                  }).join('<br>')}
+                  <div class="eval-b-avg"><span class="muted">Rata-rata B:</span> ${gradeBadge(ev.scores?.samaptaB)}</div>
+                </div>
+              </td>
+              ${scoreCell(ev.renang_detik, ev.scores?.samaptaC, 'dtk')}
+              <td>${gradeBadge(ev.scores?.total)}<br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
+              ${isAdmin ? `<td><button class="btn btn-sm btn-danger" data-del-eval="${ev.id}">Hapus</button></td>` : ''}
+            </tr>`).join('')}
+        </tbody>
+      </table></div>`}
+    </div>`;
+
+  const memberSel = container.querySelector('#ev-member');
+  const genderSel = container.querySelector('#ev-gender');
+  memberSel?.addEventListener('change', () => {
+    const g = memberSel.selectedOptions[0]?.dataset.gender;
+    if (g && genderSel) genderSel.value = g;
+  });
+
+  container.querySelector('#eval-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const body = {
+      member_id: Number(form.member_id.value),
+      gender: form.gender.value,
+      eval_date: form.eval_date.value,
+      note: form.note.value.trim() || null,
+    };
+    for (const item of items) body[item.key] = form[item.key].value === '' ? null : Number(form[item.key].value);
+    try {
+      const data = await api('/evaluations', { method: 'POST', body });
+      showToast(data.message);
+      await renderEvaluations(container, currentUser);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  container.querySelectorAll('[data-del-eval]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Hapus data evaluasi ini?')) return;
+      try {
+        const data = await api(`/evaluations/${btn.dataset.delEval}`, { method: 'DELETE' });
+        showToast(data.message);
+        await renderEvaluations(container, currentUser);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+}

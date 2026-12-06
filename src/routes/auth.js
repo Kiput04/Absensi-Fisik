@@ -123,6 +123,7 @@ function publicUser(user) {
     username: user.username,
     email: user.email || null,
     full_name: user.full_name,
+    gender: user.gender || null,
     role: user.role,
     is_superadmin: isSuperAdmin(user),
     parent_id: user.parent_id,

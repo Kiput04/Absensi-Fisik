@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
     params.push(filterRole);
   }
   const rows = await all(
-    `SELECT u.id, u.username, u.full_name, u.role, u.is_superadmin, u.parent_id, u.is_active, u.created_at,
+    `SELECT u.id, u.username, u.full_name, u.gender, u.role, u.is_superadmin, u.parent_id, u.is_active, u.created_at,
             p.full_name AS parent_name
      FROM users u LEFT JOIN users p ON p.id = u.parent_id
      ${where}
@@ -47,6 +47,9 @@ router.post('/', async (req, res) => {
   const uname = text(req.body?.username, 50);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const name = text(req.body?.full_name, 100);
+  const gender = req.body?.gender === '' || req.body?.gender === undefined || req.body?.gender === null
+    ? null
+    : text(req.body.gender, 10);
   const requestedRole = req.body?.role;
   const wantsSuper = flag(req.body?.is_superadmin) || requestedRole === 'superadmin';
   const role = requestedRole === 'superadmin' ? 'admin' : requestedRole;
@@ -57,6 +60,9 @@ router.post('/', async (req, res) => {
   if (password.length < 6) return res.status(400).json({ message: 'Password minimal 6 karakter.' });
   if (!['anggota', 'pembina', 'admin'].includes(role)) {
     return res.status(400).json({ message: 'Peran tidak valid.' });
+  }
+  if (gender && !['pria', 'wanita'].includes(gender)) {
+    return res.status(400).json({ message: 'Jenis kelamin tidak valid.' });
   }
   if (wantsSuper && !isSuperAdmin(req.user)) {
     return res.status(403).json({ message: 'Hanya superadmin yang dapat membuat superadmin.' });
@@ -79,11 +85,12 @@ router.post('/', async (req, res) => {
   }
 
   const result = await run(
-    `INSERT INTO users (username, password_hash, full_name, role, parent_id, is_superadmin, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO users (username, password_hash, full_name, gender, role, parent_id, is_superadmin, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
     uname,
     hashPassword(password),
     name,
+    gender,
     role,
     parent ? parent.id : null,
     wantsSuper ? 1 : 0
@@ -105,6 +112,15 @@ router.patch('/:id', async (req, res) => {
 
   const name = req.body?.full_name === undefined ? user.full_name : text(req.body.full_name, 100);
   if (!name) return res.status(400).json({ message: 'Nama tidak boleh kosong.' });
+  const gender =
+    req.body?.gender === undefined
+      ? user.gender
+      : req.body.gender === '' || req.body.gender === null
+        ? null
+        : text(req.body.gender, 10);
+  if (gender && !['pria', 'wanita'].includes(gender)) {
+    return res.status(400).json({ message: 'Jenis kelamin tidak valid.' });
+  }
 
   let parentValue = user.parent_id;
   if (req.body?.parent_id !== undefined) {
@@ -167,8 +183,9 @@ router.patch('/:id', async (req, res) => {
 
   if (typeof password === 'string' && password !== '') {
     await run(
-      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, is_superadmin = ?, password_hash = ?${increment} WHERE id = ?`,
+      `UPDATE users SET full_name = ?, gender = ?, parent_id = ?, is_active = ?, is_superadmin = ?, password_hash = ?${increment} WHERE id = ?`,
       name,
+      gender,
       parentValue,
       active,
       superValue,
@@ -177,8 +194,9 @@ router.patch('/:id', async (req, res) => {
     );
   } else {
     await run(
-      `UPDATE users SET full_name = ?, parent_id = ?, is_active = ?, is_superadmin = ?${increment} WHERE id = ?`,
+      `UPDATE users SET full_name = ?, gender = ?, parent_id = ?, is_active = ?, is_superadmin = ?${increment} WHERE id = ?`,
       name,
+      gender,
       parentValue,
       active,
       superValue,

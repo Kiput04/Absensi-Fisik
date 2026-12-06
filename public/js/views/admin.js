@@ -485,6 +485,14 @@ export async function renderUsers(container, currentUser) {
             <input id="username" name="username" required />
             <label for="password">Password (minimal 6 karakter)</label>
             <input id="password" name="password" type="password" minlength="6" required />
+            <div id="gender-field">
+              <label for="gender">Jenis kelamin (untuk evaluasi samapta)</label>
+              <select id="gender" name="gender">
+                <option value="">- Belum diisi -</option>
+                <option value="pria">Pria</option>
+                <option value="wanita">Wanita</option>
+              </select>
+            </div>
             <div id="parent-field">
               <label for="parent_id">Pembina / orang tua</label>
               <select id="parent_id" name="parent_id">
@@ -520,7 +528,9 @@ export async function renderUsers(container, currentUser) {
 
   const roleSelect = container.querySelector('#role');
   const toggleParent = () => {
-    container.querySelector('#parent-field').classList.toggle('hidden', roleSelect.value !== 'anggota');
+    const isAnggota = roleSelect.value === 'anggota';
+    container.querySelector('#parent-field').classList.toggle('hidden', !isAnggota);
+    container.querySelector('#gender-field').classList.toggle('hidden', !isAnggota);
   };
   roleSelect.addEventListener('change', toggleParent);
   toggleParent();
@@ -537,6 +547,7 @@ export async function renderUsers(container, currentUser) {
           full_name: form.full_name.value.trim(),
           username: form.username.value.trim(),
           password: form.password.value,
+          gender: form.role.value === 'anggota' ? (form.gender.value || null) : null,
           parent_id: form.role.value === 'anggota' && form.parent_id.value ? Number(form.parent_id.value) : null,
         },
       });
@@ -557,6 +568,11 @@ export async function renderUsers(container, currentUser) {
           <form id="edit-form">
             <div class="form-row">
               <div><label for="edit_name">Nama lengkap</label><input id="edit_name" value="${escapeHtml(user.full_name)}" required /></div>
+              <div><label for="edit_gender">Jenis kelamin</label>
+                <select id="edit_gender"><option value="">- Belum diisi -</option>
+                  <option value="pria" ${user.gender === 'pria' ? 'selected' : ''}>Pria</option>
+                  <option value="wanita" ${user.gender === 'wanita' ? 'selected' : ''}>Wanita</option>
+                </select></div>
               <div><label for="edit_parent">Pembina</label>
                 <select id="edit_parent"><option value="">- Tidak ada -</option>${pembina
                   .map((p) => `<option value="${p.id}" ${p.id === user.parent_id ? 'selected' : ''}>${escapeHtml(p.full_name)}</option>`)
@@ -605,6 +621,7 @@ export async function renderUsers(container, currentUser) {
             method: 'PATCH',
             body: {
               full_name: event.target.edit_name.value.trim(),
+              gender: event.target.edit_gender.value || null,
               parent_id: event.target.edit_parent.value ? Number(event.target.edit_parent.value) : null,
               is_active: event.target.edit_active.checked,
               is_superadmin: event.target.edit_super ? event.target.edit_super.checked : undefined,

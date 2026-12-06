@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { DB_PATH, DATA_DIR } from './config.js';
@@ -40,6 +40,7 @@ const SQLITE_SCHEMA = `
     username      TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     full_name     TEXT NOT NULL,
+    gender        TEXT CHECK (gender IN ('pria', 'wanita')),
     role          TEXT NOT NULL CHECK (role IN ('admin', 'anggota', 'pembina')),
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     email         TEXT,
@@ -120,12 +121,31 @@ const SQLITE_SCHEMA = `
     PRIMARY KEY (proof_id, pembina_id)
   );
 
+  -- Evaluasi samapta jasmani (penerimaan Polri). Nilai dihitung dari tabel, bukan usia.
+  CREATE TABLE IF NOT EXISTS evaluations (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    evaluator_id INTEGER NOT NULL REFERENCES users(id),
+    gender       TEXT NOT NULL CHECK (gender IN ('pria', 'wanita')),
+    eval_date    TEXT NOT NULL,
+    lari_meter   INTEGER,
+    pull_up      INTEGER,
+    sit_up       INTEGER,
+    push_up      INTEGER,
+    shuttle_run  REAL,
+    renang_detik REAL,
+    note         TEXT,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_attendance_session ON attendance(session_id);
   CREATE INDEX IF NOT EXISTS idx_attendance_member ON attendance(member_id);
   CREATE INDEX IF NOT EXISTS idx_proofs_session ON training_proofs(session_id);
   CREATE INDEX IF NOT EXISTS idx_proof_pembina ON training_proof_pembina(pembina_id);
   CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id);
   CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
+  CREATE INDEX IF NOT EXISTS idx_eval_member ON evaluations(member_id);
+  CREATE INDEX IF NOT EXISTS idx_eval_date ON evaluations(eval_date);
 `;
 
 const POSTGRES_SCHEMA = `
@@ -134,6 +154,7 @@ const POSTGRES_SCHEMA = `
     username      TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     full_name     TEXT NOT NULL,
+    gender        TEXT CHECK (gender IN ('pria', 'wanita')),
     role          TEXT NOT NULL CHECK (role IN ('admin', 'anggota', 'pembina')),
     parent_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     email         TEXT,
@@ -147,6 +168,7 @@ const POSTGRES_SCHEMA = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS neon_user_id TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS is_superadmin INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;
 
@@ -221,6 +243,23 @@ const POSTGRES_SCHEMA = `
     PRIMARY KEY (proof_id, pembina_id)
   );
 
+  -- Evaluasi samapta jasmani (penerimaan Polri). Nilai dihitung dari tabel, bukan usia.
+  CREATE TABLE IF NOT EXISTS evaluations (
+    id           SERIAL PRIMARY KEY,
+    member_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    evaluator_id INTEGER NOT NULL REFERENCES users(id),
+    gender       TEXT NOT NULL CHECK (gender IN ('pria', 'wanita')),
+    eval_date    TEXT NOT NULL,
+    lari_meter   INTEGER,
+    pull_up      INTEGER,
+    sit_up       INTEGER,
+    push_up      INTEGER,
+    shuttle_run  DOUBLE PRECISION,
+    renang_detik DOUBLE PRECISION,
+    note         TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
   -- Foto disimpan sebagai BYTEA agar tetap awet di serverless.
   CREATE TABLE IF NOT EXISTS photos (
     filename    TEXT PRIMARY KEY,
@@ -277,7 +316,7 @@ function toPostgres(sql, params) {
   return { text, values: params };
 }
 
-const ID_TABLES = new Set(['users', 'sessions', 'attendance', 'training_proofs']);
+const ID_TABLES = new Set(['users', 'sessions', 'attendance', 'training_proofs', 'evaluations']);
 
 function executor() {
   return transactionStore.getStore() || pool;
@@ -390,6 +429,9 @@ async function initialize() {
     if (!userColumns.includes('is_superadmin')) {
       sqliteDb.exec('ALTER TABLE users ADD COLUMN is_superadmin INTEGER NOT NULL DEFAULT 0');
     }
+    if (!userColumns.includes('gender')) {
+      sqliteDb.exec("ALTER TABLE users ADD COLUMN gender TEXT CHECK (gender IN ('pria', 'wanita'))");
+    }
     sqliteDb.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_neon ON users(neon_user_id) WHERE neon_user_id IS NOT NULL;
@@ -410,3 +452,4 @@ async function initialize() {
 }
 
 await initialize();
+

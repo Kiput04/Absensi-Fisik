@@ -296,3 +296,9 @@ tr:last-child td { border-bottom: 0; }
   .summary-hero { flex-direction: column; text-align: center; }
   .qr-box { justify-content: center; }
 }
+
+/* Evaluasi samapta */
+.eval-group { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
+.eval-group h4 { margin: 0 0 10px; font-size: 14px; }
+.eval-b-items { font-size: 12px; line-height: 1.7; min-width: 220px; }
+.eval-b-avg { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; font-weight: 600; }

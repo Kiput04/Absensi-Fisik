@@ -10,6 +10,7 @@ import userRoutes from './routes/users.js';
 import sessionRoutes from './routes/sessions.js';
 import attendanceRoutes from './routes/attendance.js';
 import proofRoutes from './routes/proofs.js';
+import evaluationRoutes from './routes/evaluations.js';
 
 const app = express();
 
@@ -142,6 +143,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/proofs', proofRoutes);
+app.use('/api/evaluations', evaluationRoutes);
 
 app.use(express.static(PUBLIC_DIR));
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Endpoint tidak ditemukan.' }));

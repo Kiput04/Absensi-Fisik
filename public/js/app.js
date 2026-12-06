@@ -4,11 +4,13 @@ import * as anggotaView from './views/anggota.js';
 import { cleanupCamera } from './views/anggota.js';
 import * as pembinaView from './views/pembina.js';
 import { renderSettings } from './views/settings.js';
+import { renderEvaluations } from './views/evaluations.js';
 
 const VIEWS = {
   admin: [
     { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: adminView.renderDashboard },
     { key: 'sessions', label: 'Sesi Latihan', icon: '📅', render: adminView.renderSessions },
+    { key: 'evaluations', label: 'Evaluasi', icon: '🏅', render: renderEvaluations },
     { key: 'users', label: 'Anggota & Pembina', icon: '👥', render: adminView.renderUsers },
     { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
   ],
@@ -16,12 +18,14 @@ const VIEWS = {
     { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: anggotaView.renderDashboard },
     { key: 'absen', label: 'Absen QR', icon: '📷', render: anggotaView.renderAbsen },
     { key: 'riwayat', label: 'Riwayat Absen', icon: '📋', render: anggotaView.renderRiwayat },
+    { key: 'evaluations', label: 'Evaluasi', icon: '🏅', render: renderEvaluations },
     { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: anggotaView.renderGaleri },
     { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
   ],
   pembina: [
     { key: 'dashboard', label: 'Ringkasan', icon: '📊', render: pembinaView.renderDashboard },
     { key: 'anak', label: 'Absen Anak', icon: '🧒', render: pembinaView.renderAnak },
+    { key: 'evaluations', label: 'Evaluasi', icon: '🏅', render: renderEvaluations },
     { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: pembinaView.renderGaleri },
     { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
   ],
