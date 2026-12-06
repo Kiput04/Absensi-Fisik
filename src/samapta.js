@@ -88,17 +88,41 @@ export function scoreEvaluation(ev) {
   for (const item of ITEMS) {
     detail[item.key] = scoreItem(item.key, gender, ev[item.key]);
   }
-  const avg = (keys) => {
-    const vals = keys.map((k) => detail[k]).filter((v) => typeof v === 'number');
-    if (!vals.length) return null;
-    return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100;
-  };
-  const samaptaA = avg(['lari_meter']);
-  const samaptaB = avg(['pull_up', 'sit_up', 'push_up', 'shuttle_run']);
-  const samaptaC = avg(['renang_detik']);
-  const present = [samaptaA, samaptaB, samaptaC].filter((v) => typeof v === 'number');
-  const total = present.length ? Math.round((present.reduce((a, b) => a + b, 0) / present.length) * 100) / 100 : null;
-  return { detail, samaptaA, samaptaB, samaptaC, total };
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  // Samapta A = nilai lari 12 menit.
+  const samaptaA = typeof detail.lari_meter === 'number' ? round2(detail.lari_meter) : null;
+  // Samapta B = (pull up + sit up + push up + shuttle run) / 4.
+  // Item kosong dihitung 0 jika ada minimal satu item B yang diisi.
+  const bKeys = ['pull_up', 'sit_up', 'push_up', 'shuttle_run'];
+  const bRaw = bKeys.map((k) => detail[k]);
+  const samaptaB = bRaw.some((v) => typeof v === 'number')
+    ? round2(bRaw.reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) / 4)
+    : null;
+  // Renang (Samapta C).
+  const samaptaC = typeof detail.renang_detik === 'number' ? round2(detail.renang_detik) : null;
+
+  // TKJ (nilai jasmani) = (Samapta A + Samapta B) / 2.
+  const tkj =
+    typeof samaptaA === 'number' && typeof samaptaB === 'number'
+      ? round2((samaptaA + samaptaB) / 2)
+      : typeof samaptaA === 'number'
+        ? samaptaA
+        : typeof samaptaB === 'number'
+          ? samaptaB
+          : null;
+
+  // Nilai akhir = TKJ * 0,8 + Renang * 0,2.
+  const total =
+    typeof tkj === 'number' && typeof samaptaC === 'number'
+      ? round2(tkj * 0.8 + samaptaC * 0.2)
+      : typeof tkj === 'number'
+        ? tkj
+        : typeof samaptaC === 'number'
+          ? samaptaC
+          : null;
+
+  return { detail, samaptaA, samaptaB, samaptaC, tkj, total };
 }
 
 export function kategori(score) {

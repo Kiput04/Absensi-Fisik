@@ -94,9 +94,10 @@ export async function renderEvaluations(container, currentUser) {
             <th>Anggota</th>
             <th>JK</th>
             <th>Samapta A<br><small class="muted">Lari 12'</small></th>
-            <th>Samapta B<br><small class="muted">Pull/Sit/Push/Run</small></th>
-            <th>Samapta C<br><small class="muted">Renang 25m</small></th>
-            <th>Nilai akhir</th>
+            <th>Samapta B<br><small class="muted">(Pull+Sit+Push+Run)/4</small></th>
+            <th>TKJ<br><small class="muted">(A+B)/2</small></th>
+            <th>Renang<br><small class="muted">25m</small></th>
+            <th>Nilai akhir<br><small class="muted">TKJ×0,8 + Renang×0,2</small></th>
             ${isAdmin ? '<th></th>' : ''}
           </tr>
         </thead>
@@ -113,9 +114,10 @@ export async function renderEvaluations(container, currentUser) {
                     const it = by(k); const raw = ev[k]; const sc = ev.scores?.detail?.[k];
                     return `<span class="muted">${escapeHtml(it?.label || k)}:</span> ${raw ?? '-'} ${gradeBadge(sc)}`;
                   }).join('<br>')}
-                  <div class="eval-b-avg"><span class="muted">Rata-rata B:</span> ${gradeBadge(ev.scores?.samaptaB)}</div>
+                  <div class="eval-b-avg"><span class="muted">Nilai B:</span> ${gradeBadge(ev.scores?.samaptaB)}</div>
                 </div>
               </td>
+              <td>${gradeBadge(ev.scores?.tkj)}</td>
               ${scoreCell(ev.renang_detik, ev.scores?.samaptaC, 'dtk')}
               <td>${gradeBadge(ev.scores?.total)}<br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
               ${isAdmin ? `<td><button class="btn btn-sm btn-danger" data-del-eval="${ev.id}">Hapus</button></td>` : ''}
