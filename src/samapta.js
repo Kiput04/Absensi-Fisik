@@ -10,7 +10,7 @@ export const ITEMS = [
 ];
 
 // Tabel acuan penerimaan Polri (tanpa usia, dibedakan jenis kelamin).
-// Format: [nilai_mentah, skor]. Skor diinterpolasi linear di antara titik.
+// Format: [ambang_nilai_mentah, skor] (step/ambang sesuai tabel resmi).
 const TABLES = {
   lari_meter: {
     // Tabel resmi penerimaan Polri (pria), tanpa usia. [meter, skor]
@@ -18,20 +18,24 @@ const TABLES = {
     wanita: [[0,0],[1200,30],[1600,45],[2000,60],[2200,68],[2400,76],[2600,84],[2800,91],[3095,100]],
   },
   pull_up: { // pria = pull up, wanita = chinning
-    pria: [[0,0],[3,35],[6,50],[10,65],[13,80],[15,90],[17,100]],
+    // Tabel resmi penerimaan Polri (pria), tanpa usia. [jumlah, skor]
+    pria: [[0,0],[1,4],[2,8],[3,14],[4,20],[5,26],[6,32],[7,39],[8,46],[9,52],[10,58],[11,64],[12,70],[13,76],[14,82],[15,88],[16,94],[17,100]],
     wanita: [[0,0],[10,30],[25,45],[40,60],[50,72],[60,84],[72,100]],
   },
   sit_up: {
-    pria: [[0,0],[10,25],[20,45],[30,65],[35,82],[40,100],[45,100]],
+    // Tabel resmi penerimaan Polri (pria), tanpa usia. [jumlah, skor]
+    pria: [[0,0],[20,28],[21,30],[22,32],[23,35],[24,38],[25,41],[26,44],[27,48],[28,52],[29,56],[30,60],[31,64],[32,68],[33,72],[34,76],[35,80],[36,84],[37,88],[38,92],[39,96],[40,100]],
     wanita: [[0,0],[10,20],[20,40],[30,55],[40,75],[50,100],[55,100]],
   },
   push_up: {
-    pria: [[0,0],[10,25],[20,45],[28,60],[35,80],[42,100],[45,100]],
+    // Tabel resmi penerimaan Polri (pria), tanpa usia. [jumlah, skor]
+    pria: [[0,0],[20,40],[21,42],[22,44],[23,46],[24,48],[25,50],[26,52],[27,55],[28,58],[29,61],[30,64],[31,67],[32,70],[33,73],[34,76],[35,79],[36,82],[37,85],[38,88],[39,91],[40,94],[41,97],[42,100]],
     wanita: [[0,0],[8,25],[15,45],[22,60],[30,80],[37,100],[40,100]],
   },
   shuttle_run: { // detik, lebih kecil lebih baik
-    pria: [[24.0,0],[21.0,40],[19.5,55],[18.5,67],[17.8,80],[17.0,90],[16.2,100],[15.5,100]],
-    wanita: [[26.0,0],[23.0,40],[21.5,55],[20.0,67],[19.0,80],[18.2,90],[17.6,100],[16.8,100]],
+    // Tabel resmi penerimaan Polri (pria), tanpa usia. [detik, skor] (batas atas tiap band)
+    pria: [[16.2,100],[16.3,99],[16.4,98],[16.5,97],[16.6,96],[16.7,95],[16.8,94],[16.9,92],[17.0,90],[17.1,88],[17.2,86],[17.3,84],[17.4,82],[17.5,80],[17.6,78],[17.7,76],[17.8,74],[17.9,72],[18.0,70],[18.1,68],[18.2,66],[18.3,64],[18.4,62],[18.5,60],[18.6,58],[18.7,56],[18.8,54],[18.9,52],[19.0,51],[19.1,49],[19.2,47],[19.3,45],[19.4,43],[19.5,41],[19.6,40],[19.7,38],[19.8,36],[19.9,34],[20.0,32],[20.1,30],[20.2,28],[20.3,26],[20.4,24],[20.5,22],[20.6,21],[20.7,19],[20.8,17],[20.9,15],[21.0,13],[21.1,11],[21.2,10],[21.3,8],[21.4,6],[21.5,4],[21.6,2]],
+    wanita: [[16.8,100],[17.6,100],[18.2,90],[19.0,80],[20.0,67],[21.5,55],[23.0,40],[26.0,0]],
   },
   renang_detik: { // 25m, detik, lebih kecil lebih baik
     pria: [[70,0],[55,41],[45,55],[35,70],[28,80],[22,90],[18,96],[14,100],[10,100]],
@@ -47,8 +51,8 @@ function interp(table, raw, better) {
   if (v < 0) return null;
   const pts = [...table].sort((a, b) => a[0] - b[0]);
   if (better === 'high') {
-    // Step: ambil skor dari ambang tertinggi yang <= nilai mentah.
-    if (v < pts[0][0]) return pts[0][1];
+    // Step: skor = ambang tertinggi yang <= nilai mentah.
+    if (v < pts[0][0]) return 0;
     let score = pts[0][1];
     for (const [x, y] of pts) {
       if (v >= x) score = y;
@@ -56,15 +60,14 @@ function interp(table, raw, better) {
     }
     return score;
   }
-  // lower is better (detik): ambil skor dari ambang waktu terbesar yang masih >= nilai mentah.
-  // Tabel berisi [detik, skor] urut detik naik, skor turun.
-  if (v <= pts[0][0]) return pts[0][1];
-  if (v >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
-  let score = pts[pts.length - 1][1];
+  // lower is better (detik): skor = ambang terkecil yang >= nilai mentah.
+  if (v <= pts[0][0]) return pts[0][1]; // lebih cepat/sama dengan batas terbaik
+  const max = pts[pts.length - 1];
+  if (v > max[0]) return 0; // lebih lambat dari batas terendah di tabel
   for (const [x, y] of pts) {
-    if (v <= x) { score = y; break; }
+    if (v <= x) return y;
   }
-  return score;
+  return max[1];
 }
 
 export function scoreItem(key, gender, raw) {
