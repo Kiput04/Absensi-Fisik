@@ -13,7 +13,8 @@ export const ITEMS = [
 // Format: [nilai_mentah, skor]. Skor diinterpolasi linear di antara titik.
 const TABLES = {
   lari_meter: {
-    pria: [[0,0],[1500,30],[2000,45],[2400,60],[2600,67],[2800,76],[3000,84],[3200,91],[3444,100]],
+    // Tabel resmi penerimaan Polri (pria), tanpa usia. [meter, skor]
+    pria: [[0,0],[1984,31],[2005,32],[2026,33],[2048,34],[2069,35],[2090,36],[2111,37],[2132,38],[2153,39],[2174,40],[2195,41],[2216,42],[2237,43],[2259,44],[2280,45],[2301,46],[2322,47],[2343,48],[2364,49],[2386,50],[2407,51],[2428,52],[2449,53],[2470,54],[2491,55],[2513,56],[2534,57],[2555,58],[2576,59],[2597,60],[2618,61],[2639,62],[2661,63],[2682,64],[2703,65],[2725,66],[2746,67],[2767,68],[2788,69],[2809,70],[2820,71],[2851,72],[2872,73],[2893,74],[2914,75],[2936,76],[2957,77],[2978,78],[2999,79],[3021,80],[3041,81],[3062,82],[3084,83],[3105,84],[3126,85],[3148,86],[3169,87],[3190,88],[3211,89],[3232,90],[3253,91],[3274,92],[3296,93],[3317,94],[3338,95],[3369,96],[3380,97],[3401,98],[3422,99],[3444,100]],
     wanita: [[0,0],[1200,30],[1600,45],[2000,60],[2200,68],[2400,76],[2600,84],[2800,91],[3095,100]],
   },
   pull_up: { // pria = pull up, wanita = chinning
@@ -46,27 +47,24 @@ function interp(table, raw, better) {
   if (v < 0) return null;
   const pts = [...table].sort((a, b) => a[0] - b[0]);
   if (better === 'high') {
-    if (v <= pts[0][0]) return pts[0][1];
-    if (v >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
-    for (let i = 1; i < pts.length; i++) {
-      if (v <= pts[i][0]) {
-        const [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i];
-        return y0 + ((v - x0) * (y1 - y0)) / (x1 - x0 || 1);
-      }
+    // Step: ambil skor dari ambang tertinggi yang <= nilai mentah.
+    if (v < pts[0][0]) return pts[0][1];
+    let score = pts[0][1];
+    for (const [x, y] of pts) {
+      if (v >= x) score = y;
+      else break;
     }
-  } else {
-    // lower is better: table is ordered by raw ascending (fast->slow scores descending in meaning)
-    // Our tables are given as [seconds, score] with larger seconds = lower score.
-    if (v <= pts[0][0]) return pts[0][1];
-    if (v >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
-    for (let i = 1; i < pts.length; i++) {
-      if (v <= pts[i][0]) {
-        const [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i];
-        return y0 + ((v - x0) * (y1 - y0)) / (x1 - x0 || 1);
-      }
-    }
+    return score;
   }
-  return pts[pts.length - 1][1];
+  // lower is better (detik): ambil skor dari ambang waktu terbesar yang masih >= nilai mentah.
+  // Tabel berisi [detik, skor] urut detik naik, skor turun.
+  if (v <= pts[0][0]) return pts[0][1];
+  if (v >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  let score = pts[pts.length - 1][1];
+  for (const [x, y] of pts) {
+    if (v <= x) { score = y; break; }
+  }
+  return score;
 }
 
 export function scoreItem(key, gender, raw) {
