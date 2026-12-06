@@ -5,10 +5,21 @@ async function loadChildren() {
   return users.filter((user) => user.role === 'anggota');
 }
 
+function evalBadge(score) {
+  if (score === null || score === undefined) return '-';
+  return Number(score).toFixed(2);
+}
+
 export async function renderDashboard(container, user) {
   const [children, { sessions }] = await Promise.all([loadChildren(), api('/sessions')]);
   const summaries = await Promise.all(
-    children.map(async (child) => ({ child, summary: (await api(`/attendance/members/${child.id}/summary`)).summary }))
+    children.map(async (child) => {
+      const [sumResp, evalResp] = await Promise.all([
+        api(`/attendance/members/${child.id}/summary`),
+        api(`/evaluations?member_id=${child.id}`).catch(() => ({ evaluations: [] })),
+      ]);
+      return { child, summary: sumResp.summary, latestEval: (evalResp.evaluations || [])[0] || null };
+    })
   );
 
   container.innerHTML = `
@@ -22,7 +33,8 @@ export async function renderDashboard(container, user) {
               <div class="stat-card accent">
                 <span class="stat-label">${escapeHtml(child.full_name)}</span>
                 <strong>${summary.percentage}%</strong>
-                <small>Hadir ${summary.hadir} • Izin ${summary.izin} • Sakit ${summary.sakit} • Alfa ${summary.alfa}</small>
+                <small>Hadir ${summary.hadir} | Izin ${summary.izin} | Sakit ${summary.sakit} | Alfa ${summary.alfa}</small>
+                <small>TKJ: ${evalBadge(latestEval?.scores?.tkj)} | Nilai akhir: ${evalBadge(latestEval?.scores?.total)}</small>
               </div>`
             )
             .join('')}</div>`

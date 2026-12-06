@@ -31,9 +31,19 @@ function normalizeToken(raw) {
   return value;
 }
 
+function evalBadge(score) {
+  if (score === null || score === undefined) return '-';
+  return Number(score).toFixed(2);
+}
+
 export async function renderDashboard(container) {
-  const [{ summary }, { sessions }] = await Promise.all([api('/attendance/me/summary'), api('/sessions')]);
+  const [{ summary }, { sessions }, evalResp] = await Promise.all([
+    api('/attendance/me/summary'),
+    api('/sessions'),
+    api('/evaluations').catch(() => ({ evaluations: [] })),
+  ]);
   const open = sessions.filter((session) => session.status === 'open');
+  const latestEval = (evalResp.evaluations || [])[0];
 
   container.innerHTML = `
     <div class="page-head"><div><h2>Ringkasan Kehadiran</h2><p class="muted">Pantau progres kehadiran latihan fisik Anda.</p></div></div>
@@ -53,7 +63,20 @@ export async function renderDashboard(container) {
       </div>
     </div>
     <div class="card">
-      <div class="card-head"><h3>Sesi yang sedang berlangsung</h3><button class="btn btn-sm" data-goto="absen">Absen QR →</button></div>
+      <div class="card-head"><h3>Nilai TKJ / Evaluasi Terakhir</h3><button class="btn btn-sm" data-goto="evaluations">Lihat evaluasi -></button></div>
+      ${
+        !latestEval
+          ? emptyState('Belum ada data evaluasi.')
+          : `<div class="stats-grid">
+              <div class="stat-card accent"><span class="stat-label">Nilai A (Lari)</span><strong>${evalBadge(latestEval.scores?.samaptaA)}</strong></div>
+              <div class="stat-card"><span class="stat-label">Nilai B</span><strong>${evalBadge(latestEval.scores?.samaptaB)}</strong></div>
+              <div class="stat-card accent"><span class="stat-label">TKJ</span><strong>${evalBadge(latestEval.scores?.tkj)}</strong><small>(A+B)/2</small></div>
+              <div class="stat-card"><span class="stat-label">Nilai Akhir</span><strong>${evalBadge(latestEval.scores?.total)}</strong><small>TKJx0,8 + Renangx0,2</small></div>
+            </div>`
+      }
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Sesi yang sedang berlangsung</h3><button class="btn btn-sm" data-goto="absen">Absen QR -></button></div>
       ${
         open.length === 0
           ? emptyState('Belum ada sesi yang sedang berlangsung.')
