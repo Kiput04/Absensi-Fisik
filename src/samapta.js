@@ -62,11 +62,13 @@ function interp(table, raw, better) {
     return score;
   }
   // lower is better (detik): skor = ambang terkecil yang >= nilai mentah.
-  if (v <= pts[0][0]) return pts[0][1]; // lebih cepat/sama dengan batas terbaik
+  // Bandingkan dengan toleransi kecil agar input desimal (mis. 20,70) tetap pas.
+  const EPS = 1e-6;
+  if (v <= pts[0][0] + EPS) return pts[0][1]; // lebih cepat/sama dengan batas terbaik
   const max = pts[pts.length - 1];
-  if (v > max[0]) return 0; // lebih lambat dari batas terendah di tabel
+  if (v > max[0] + EPS) return 0; // lebih lambat dari batas terendah di tabel
   for (const [x, y] of pts) {
-    if (v <= x) return y;
+    if (v <= x + EPS) return y;
   }
   return max[1];
 }

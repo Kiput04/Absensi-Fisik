@@ -9,11 +9,11 @@ const SAMAPTA = {
 function gradeBadge(score) {
   if (score === null || score === undefined) return '<span class="badge badge-none">-</span>';
   const cls = score >= 81 ? 'hadir' : score >= 61 ? 'sakit' : score >= 41 ? 'izin' : 'alfa';
-  return `<span class="badge badge-${cls}">${Number(score).toFixed(1)}</span>`;
+  return `<span class="badge badge-${cls}">${Number(score).toFixed(2)}</span>`;
 }
 
 function itemInput(item, value = '') {
-  const step = item.key === 'shuttle_run' || item.key === 'renang_detik' ? '0.1' : '1';
+  const step = item.key === 'shuttle_run' || item.key === 'renang_detik' ? '0.01' : '1';
   return `<label for="ev-${item.key}">${escapeHtml(item.label)} <small class="muted">(${escapeHtml(item.unit)})</small></label>
     <input id="ev-${item.key}" name="${item.key}" type="number" min="0" step="${step}" placeholder="${escapeHtml(item.placeholder)}" value="${value}">`;
 }
