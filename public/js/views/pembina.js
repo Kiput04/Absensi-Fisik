@@ -29,7 +29,7 @@ export async function renderDashboard(container, user) {
         ? `<div class="card">${emptyState('Belum ada anggota yang terhubung dengan akun Anda. Hubungi admin.')}</div>`
         : `<div class="stats-grid">${summaries
             .map(
-              ({ child, summary }) => `
+              ({ child, summary, latestEval }) => `
               <div class="stat-card accent">
                 <span class="stat-label">${escapeHtml(child.full_name)}</span>
                 <strong>${summary.percentage}%</strong>
