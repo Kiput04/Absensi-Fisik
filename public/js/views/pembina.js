@@ -14,11 +14,19 @@ export async function renderDashboard(container, user) {
   const [children, { sessions }] = await Promise.all([loadChildren(), api('/sessions')]);
   const summaries = await Promise.all(
     children.map(async (child) => {
-      const [sumResp, evalResp] = await Promise.all([
-        api(`/attendance/members/${child.id}/summary`),
-        api(`/evaluations?member_id=${child.id}`).catch(() => ({ evaluations: [] })),
-      ]);
-      return { child, summary: sumResp.summary, latestEval: (evalResp.evaluations || [])[0] || null };
+      try {
+        const [sumResp, evalResp] = await Promise.all([
+          api(`/attendance/members/${child.id}/summary`),
+          api(`/evaluations?member_id=${child.id}`).catch(() => ({ evaluations: [] })),
+        ]);
+        return {
+          child,
+          summary: sumResp.summary || { percentage: 0, hadir: 0, izin: 0, sakit: 0, alfa: 0 },
+          latestEval: (evalResp.evaluations || [])[0] || null,
+        };
+      } catch {
+        return { child, summary: { percentage: 0, hadir: 0, izin: 0, sakit: 0, alfa: 0 }, latestEval: null };
+      }
     })
   );
 
