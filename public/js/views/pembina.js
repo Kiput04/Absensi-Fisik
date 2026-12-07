@@ -162,14 +162,13 @@ export async function renderRekapBulanan(container, user) {
   }
 
   const nowMonth = monthValue();
-  let activeChildId = children[0].id;
   let activeMonth = nowMonth;
 
   container.innerHTML = `
     <div class="page-head">
       <div>
         <h2>Rekap Bulanan</h2>
-        <p class="muted">Laporan kehadiran anak per bulan. Bisa dicetak/disimpan sebagai PDF.</p>
+        <p class="muted">Laporan kehadiran semua anak per bulan. Bisa dicetak/disimpan sebagai PDF.</p>
       </div>
       <div class="page-actions no-print">
         <button class="btn btn-primary btn-sm" id="print-rekap" type="button">Cetak / PDF</button>
@@ -177,10 +176,6 @@ export async function renderRekapBulanan(container, user) {
     </div>
     <div class="card no-print">
       <div class="form-row">
-        <div>
-          <label for="rekap-child">Anak</label>
-          <select id="rekap-child">${children.map((c) => `<option value="${c.id}">${escapeHtml(c.full_name)}</option>`).join('')}</select>
-        </div>
         <div>
           <label for="rekap-month">Bulan</label>
           <input id="rekap-month" type="month" value="${escapeHtml(activeMonth)}" max="${escapeHtml(nowMonth)}" />
@@ -193,54 +188,86 @@ export async function renderRekapBulanan(container, user) {
     const panel = container.querySelector('#rekap-panel');
     panel.innerHTML = '<div class="card"><p class="muted">Memuat rekap...</p></div>';
     try {
-      const { member, summary } = await api(`/attendance/members/${activeChildId}/summary`);
-      const history = (summary.history || []).filter((row) => String(row.session_date || '').slice(0, 7) === activeMonth);
-      const recap = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
-      for (const row of history) if (row.status in recap) recap[row.status] += 1;
-      const total = history.length;
-      const percentage = total ? Math.round((recap.hadir / total) * 1000) / 10 : 0;
+      const rows = await Promise.all(children.map(async (child) => {
+        try {
+          const { summary } = await api(`/attendance/members/${child.id}/summary`);
+          const history = (summary.history || []).filter((row) => String(row.session_date || '').slice(0, 7) === activeMonth);
+          const recap = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
+          for (const row of history) if (row.status in recap) recap[row.status] += 1;
+          const total = history.length;
+          const percentage = total ? Math.round((recap.hadir / total) * 1000) / 10 : 0;
+          return { child, recap, total, percentage, history };
+        } catch {
+          return { child, recap: { hadir: 0, izin: 0, sakit: 0, alfa: 0 }, total: 0, percentage: 0, history: [], error: true };
+        }
+      }));
+
+      const totals = rows.reduce((acc, r) => {
+        acc.hadir += r.recap.hadir; acc.izin += r.recap.izin; acc.sakit += r.recap.sakit; acc.alfa += r.recap.alfa; acc.total += r.total; return acc;
+      }, { hadir: 0, izin: 0, sakit: 0, alfa: 0, total: 0 });
+      const pct = totals.total ? Math.round((totals.hadir / totals.total) * 1000) / 10 : 0;
 
       panel.innerHTML = `
         <div class="card print-area">
           <div class="card-head">
             <div>
-              <h3>Rekap Kehadiran ${escapeHtml(member?.full_name || '')}</h3>
+              <h3>Rekap Kehadiran Semua Anak</h3>
               <p class="muted">Periode: ${escapeHtml(monthLabel(activeMonth))} • Pembina: ${escapeHtml(user?.full_name || '-')}</p>
             </div>
           </div>
           <div class="stats-grid">
-            <div class="stat-card accent"><span class="stat-label">Kehadiran</span><strong>${percentage}%</strong><small>${total} sesi bulan ini</small></div>
-            <div class="stat-card"><span class="stat-label">Hadir</span><strong>${recap.hadir}</strong></div>
-            <div class="stat-card"><span class="stat-label">Izin</span><strong>${recap.izin}</strong></div>
-            <div class="stat-card"><span class="stat-label">Sakit</span><strong>${recap.sakit}</strong></div>
-            <div class="stat-card"><span class="stat-label">Alfa</span><strong>${recap.alfa}</strong></div>
+            <div class="stat-card accent"><span class="stat-label">Kehadiran</span><strong>${pct}%</strong><small>${totals.total} catatan sesi</small></div>
+            <div class="stat-card"><span class="stat-label">Hadir</span><strong>${totals.hadir}</strong></div>
+            <div class="stat-card"><span class="stat-label">Izin</span><strong>${totals.izin}</strong></div>
+            <div class="stat-card"><span class="stat-label">Sakit</span><strong>${totals.sakit}</strong></div>
+            <div class="stat-card"><span class="stat-label">Alfa</span><strong>${totals.alfa}</strong></div>
           </div>
+
           <div class="table-wrap" style="margin-top:14px;">
             <table>
-              <thead><tr><th>Tanggal</th><th>Sesi</th><th>Status</th><th>Catatan</th></tr></thead>
+              <thead><tr><th>Anak</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alfa</th><th>Total Sesi</th><th>% Hadir</th></tr></thead>
               <tbody>
-                ${total === 0
-                  ? '<tr><td colspan="4" class="muted">Belum ada sesi selesai pada bulan ini.</td></tr>'
-                  : history.map((row) => `
-                    <tr>
-                      <td>${formatDate(row.session_date)} ${formatTime(row.start_time)}</td>
-                      <td><strong>${escapeHtml(row.title)}</strong></td>
-                      <td>${statusBadge(row.status)}</td>
-                      <td>${row.note ? escapeHtml(row.note) : '-'}</td>
-                    </tr>`).join('')}
+                ${rows.map((r) => `
+                  <tr>
+                    <td><strong>${escapeHtml(r.child.full_name)}</strong></td>
+                    <td>${r.recap.hadir}</td>
+                    <td>${r.recap.izin}</td>
+                    <td>${r.recap.sakit}</td>
+                    <td>${r.recap.alfa}</td>
+                    <td>${r.total}</td>
+                    <td>${r.percentage}%</td>
+                  </tr>`).join('')}
               </tbody>
             </table>
           </div>
+
+          <h3 style="margin-top:18px;">Rincian per anak</h3>
+          ${rows.map((r) => `
+            <div style="margin-top:12px;">
+              <h4 style="margin:0 0 8px;">${escapeHtml(r.child.full_name)} <small class="muted">(Hadir ${r.recap.hadir} / ${r.total} sesi • ${r.percentage}%)</small></h4>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Tanggal</th><th>Sesi</th><th>Status</th><th>Catatan</th></tr></thead>
+                  <tbody>
+                    ${r.total === 0
+                      ? '<tr><td colspan="4" class="muted">Belum ada sesi selesai pada bulan ini.</td></tr>'
+                      : r.history.map((row) => `
+                        <tr>
+                          <td>${formatDate(row.session_date)} ${formatTime(row.start_time)}</td>
+                          <td><strong>${escapeHtml(row.title)}</strong></td>
+                          <td>${statusBadge(row.status)}</td>
+                          <td>${row.note ? escapeHtml(row.note) : '-'}</td>
+                        </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>`).join('')}
         </div>`;
     } catch (error) {
       panel.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message || 'Gagal memuat rekap.')}</p></div>`;
     }
   }
 
-  container.querySelector('#rekap-child').addEventListener('change', (e) => {
-    activeChildId = Number(e.target.value);
-    renderPanel();
-  });
   container.querySelector('#rekap-month').addEventListener('change', (e) => {
     activeMonth = e.target.value || nowMonth;
     renderPanel();
