@@ -585,8 +585,12 @@ export async function renderUsers(container, currentUser) {
                 ? `<label class="checkbox"><input type="checkbox" id="edit_super" ${user.is_superadmin ? 'checked' : ''} /> Superadmin</label>`
                 : ''
             }
-            <label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
-            <input id="edit_password" type="password" minlength="6" />
+            ${
+              canManageAdmins
+                ? `<label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
+            <input id="edit_password" type="password" minlength="6" />`
+                : `<p class="muted small">Hanya superadmin yang dapat mengganti password anggota/pembina.</p>`
+            }
             <div class="btn-row">
               <button class="btn btn-primary btn-sm" type="submit">Simpan</button>
               <button class="btn btn-ghost btn-sm" type="button" id="cancel-edit">Batal</button>
@@ -625,7 +629,7 @@ export async function renderUsers(container, currentUser) {
               parent_id: event.target.edit_parent.value ? Number(event.target.edit_parent.value) : null,
               is_active: event.target.edit_active.checked,
               is_superadmin: event.target.edit_super ? event.target.edit_super.checked : undefined,
-              password: event.target.edit_password.value || undefined,
+              password: event.target.edit_password ? (event.target.edit_password.value || undefined) : undefined,
             },
           });
           showToast(data.message);

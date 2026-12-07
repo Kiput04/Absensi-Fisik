@@ -159,6 +159,10 @@ router.patch('/:id', async (req, res) => {
     if (typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ message: 'Password minimal 6 karakter.' });
     }
+    // Admin tidak boleh mengganti password anggota/pembina; hanya superadmin.
+    if (['anggota', 'pembina'].includes(user.role) && !isSuperAdmin(req.user)) {
+      return res.status(403).json({ message: 'Hanya superadmin yang dapat mengganti password anggota/pembina.' });
+    }
   }
 
   const superValue =
