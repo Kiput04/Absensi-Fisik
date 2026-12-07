@@ -142,6 +142,114 @@ export async function renderAnak(container) {
   renderChild(activeId);
 }
 
+function monthValue(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function monthLabel(ym) {
+  const [y, m] = String(ym || '').split('-').map(Number);
+  if (!y || !m) return '-';
+  return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+}
+
+export async function renderRekapBulanan(container, user) {
+  const children = await loadChildren();
+  if (children.length === 0) {
+    container.innerHTML = `<div class="card">${emptyState('Belum ada anggota yang terhubung dengan akun Anda. Hubungi admin.')}</div>`;
+    return;
+  }
+
+  const nowMonth = monthValue();
+  let activeChildId = children[0].id;
+  let activeMonth = nowMonth;
+
+  container.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h2>Rekap Bulanan</h2>
+        <p class="muted">Laporan kehadiran anak per bulan. Bisa dicetak/disimpan sebagai PDF.</p>
+      </div>
+      <div class="page-actions no-print">
+        <button class="btn btn-primary btn-sm" id="print-rekap" type="button">Cetak / PDF</button>
+      </div>
+    </div>
+    <div class="card no-print">
+      <div class="form-row">
+        <div>
+          <label for="rekap-child">Anak</label>
+          <select id="rekap-child">${children.map((c) => `<option value="${c.id}">${escapeHtml(c.full_name)}</option>`).join('')}</select>
+        </div>
+        <div>
+          <label for="rekap-month">Bulan</label>
+          <input id="rekap-month" type="month" value="${escapeHtml(activeMonth)}" max="${escapeHtml(nowMonth)}" />
+        </div>
+      </div>
+    </div>
+    <div id="rekap-panel"></div>`;
+
+  async function renderPanel() {
+    const panel = container.querySelector('#rekap-panel');
+    panel.innerHTML = '<div class="card"><p class="muted">Memuat rekap...</p></div>';
+    try {
+      const { member, summary } = await api(`/attendance/members/${activeChildId}/summary`);
+      const history = (summary.history || []).filter((row) => String(row.session_date || '').slice(0, 7) === activeMonth);
+      const recap = { hadir: 0, izin: 0, sakit: 0, alfa: 0 };
+      for (const row of history) if (row.status in recap) recap[row.status] += 1;
+      const total = history.length;
+      const percentage = total ? Math.round((recap.hadir / total) * 1000) / 10 : 0;
+
+      panel.innerHTML = `
+        <div class="card print-area">
+          <div class="card-head">
+            <div>
+              <h3>Rekap Kehadiran ${escapeHtml(member?.full_name || '')}</h3>
+              <p class="muted">Periode: ${escapeHtml(monthLabel(activeMonth))} • Pembina: ${escapeHtml(user?.full_name || '-')}</p>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-card accent"><span class="stat-label">Kehadiran</span><strong>${percentage}%</strong><small>${total} sesi bulan ini</small></div>
+            <div class="stat-card"><span class="stat-label">Hadir</span><strong>${recap.hadir}</strong></div>
+            <div class="stat-card"><span class="stat-label">Izin</span><strong>${recap.izin}</strong></div>
+            <div class="stat-card"><span class="stat-label">Sakit</span><strong>${recap.sakit}</strong></div>
+            <div class="stat-card"><span class="stat-label">Alfa</span><strong>${recap.alfa}</strong></div>
+          </div>
+          <div class="table-wrap" style="margin-top:14px;">
+            <table>
+              <thead><tr><th>Tanggal</th><th>Sesi</th><th>Status</th><th>Catatan</th></tr></thead>
+              <tbody>
+                ${total === 0
+                  ? '<tr><td colspan="4" class="muted">Belum ada sesi selesai pada bulan ini.</td></tr>'
+                  : history.map((row) => `
+                    <tr>
+                      <td>${formatDate(row.session_date)} ${formatTime(row.start_time)}</td>
+                      <td><strong>${escapeHtml(row.title)}</strong></td>
+                      <td>${statusBadge(row.status)}</td>
+                      <td>${row.note ? escapeHtml(row.note) : '-'}</td>
+                    </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    } catch (error) {
+      panel.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message || 'Gagal memuat rekap.')}</p></div>`;
+    }
+  }
+
+  container.querySelector('#rekap-child').addEventListener('change', (e) => {
+    activeChildId = Number(e.target.value);
+    renderPanel();
+  });
+  container.querySelector('#rekap-month').addEventListener('change', (e) => {
+    activeMonth = e.target.value || nowMonth;
+    renderPanel();
+  });
+  container.querySelector('#print-rekap').addEventListener('click', () => window.print());
+
+  renderPanel();
+}
+
 export async function renderGaleri(container, user) {
   const { sessions } = await api('/sessions');
   const details = await Promise.all(sessions.map((session) => api(`/sessions/${session.id}`)));

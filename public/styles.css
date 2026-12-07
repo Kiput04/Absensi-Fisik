@@ -297,6 +297,17 @@ tr:last-child td { border-bottom: 0; }
   .qr-box { justify-content: center; }
 }
 
+.page-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+@media print {
+  body { background: #fff; }
+  .topbar, .sidebar, .no-print, .toast, #logout-btn { display: none !important; }
+  .layout { display: block; }
+  .content { padding: 0; max-width: none; }
+  .card { box-shadow: none; border: 1px solid #d1d5db; }
+  .print-area { border: 0; padding: 0; }
+}
+
 /* Evaluasi samapta */
 .eval-group { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
 .eval-group h4 { margin: 0 0 10px; font-size: 14px; }
