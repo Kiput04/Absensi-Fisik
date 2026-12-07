@@ -589,7 +589,7 @@ export async function renderUsers(container, currentUser) {
               canManageAdmins
                 ? `<label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
             <input id="edit_password" type="password" minlength="6" />`
-                : `<p class="muted small">Hanya superadmin yang dapat mengganti password pengguna.</p>`
+                : ''
             }
             <div class="btn-row">
               <button class="btn btn-primary btn-sm" type="submit">Simpan</button>
