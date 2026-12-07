@@ -586,7 +586,7 @@ export async function renderUsers(container, currentUser) {
                 : ''
             }
             ${
-              canManageAdmins
+              canManageAdmins || !['anggota', 'pembina'].includes(user.role)
                 ? `<label for="edit_password">Password baru (kosongkan jika tidak diubah)</label>
             <input id="edit_password" type="password" minlength="6" />`
                 : `<p class="muted small">Hanya superadmin yang dapat mengganti password anggota/pembina.</p>`
