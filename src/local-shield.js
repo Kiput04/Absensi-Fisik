@@ -11,9 +11,12 @@ const SUSPICIOUS = [
   /(?:\.\.\/|\.\.%2f|%2e%2e[/\\]|\.\.[\\/]|\/etc\/passwd|wp-config\.php|\.env\b)/i,
 ];
 
-// Mobile native memakai OkHttp/axios/undici, jadi tidak boleh ikut diblokir.
-const AUTOMATED_UA = /^(?:curl|wget|python-requests|python-urllib|scrapy|httpie)/i;
-const MOBILE_UA = /(?:android|iphone|ipad|ios|absensifisik|dart\/|flutter)/i;
+// Scanner bot umum (selain curl/wget). Browser/UA mobile normal tetap lolos.
+const AUTOMATED_UA = /(?:curl|wget|python-requests|python-urllib|scrapy|httpie|sqlmap|nikto|nmap|masscan|libwww-perl|go-http-client|zgrab|censys|acunetix|nessus|dirbuster|gobuster|nuclei)/i;
+const MOBILE_UA = /(?:android|iphone|ipad|ios|absensifisik|dart\/|flutter|okhttp)/i;
+
+// Path probe yang sering dipakai scanner di domain publik (bukan bagian app).
+const SCAN_PATH = /(?:^\/(?:\.env(?:\.|$)|\.git(?:\/|$)|wp-admin(?:\/|$)|wp-login\.php$|wp-content(?:\/|$)|wp-includes(?:\/|$)|xmlrpc\.php$|phpmyadmin(?:\/|$)|pma(?:\/|$)|server-status$|cgi-bin(?:\/|$)|actuator(?:\/|$)|boaform(?:\/|$)|vendor\/phpunit|\.aws\/|config\.json$|\.DS_Store$))/i;
 
 /** Periksa bagian request yang tidak memakai body (body sudah divalidasi rute). */
 export function suspiciousRequest(req) {
@@ -57,9 +60,18 @@ export function createLimiter({ max, windowMs, key = clientKey, message = 'Terla
 /** Middleware WAF + bot ringan. */
 export function localShield(req, res, next) {
   if (req.path === '/api/health') return next();
+
+  // Blokir path probe scanner umum lebih awal.
+  const pathOnly = String(req.path || '/');
+  if (SCAN_PATH.test(pathOnly)) {
+    return res.status(404).json({ message: 'Tidak ditemukan.' });
+  }
+
   if (suspiciousRequest(req)) {
     return res.status(403).json({ message: 'Permintaan ditolak karena pola mencurigakan.' });
   }
+
+  // Blokir tool scanner otomatis yang jelas (bukan browser/mobile normal).
   if (isAutomated(req)) {
     return res.status(403).json({ message: 'Permintaan otomatis tidak diizinkan.' });
   }
