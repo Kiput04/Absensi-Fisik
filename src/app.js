@@ -123,9 +123,37 @@ app.use((req, res, next) => {
   return protectWith(ajBot, req, res, next);
 });
 
-/** Rate limit: 300 req/menit per IP, 20 req/menit untuk endpoint auth. */
+/** Rate limit dasar per IP untuk menahan spam/DoS ringan. */
 app.use(createLimiter({ max: 300, windowMs: 60_000 }));
-app.use('/api/auth', createLimiter({ max: 20, windowMs: 60_000 }));
+
+/** Endpoint sensitif: login/auth lebih ketat untuk tahan brute force. */
+app.use('/api/auth/login', createLimiter({ max: 10, windowMs: 60_000, message: 'Terlalu banyak percobaan login. Coba lagi sebentar.' }));
+app.use('/api/auth/refresh', createLimiter({ max: 30, windowMs: 60_000 }));
+app.use('/api/auth', createLimiter({ max: 30, windowMs: 60_000 }));
+
+/** Endpoint absensi/upload: batasi percobaan berulang. */
+app.use('/api/sessions/resolve', createLimiter({ max: 60, windowMs: 60_000 }));
+app.use('/api/sessions', (req, res, next) => {
+  if (req.method === 'POST' && /\/(check-in|excuse|manual|decline|close|regenerate-qr)$/.test(req.path)) {
+    return createLimiter({ max: 30, windowMs: 60_000, message: 'Terlalu banyak permintaan absensi. Coba lagi sebentar.' })(req, res, next);
+  }
+  if (req.method === 'POST' && req.path === '/') {
+    return createLimiter({ max: 30, windowMs: 60_000 })(req, res, next);
+  }
+  next();
+});
+app.use('/api/proofs', (req, res, next) => {
+  if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'PATCH') {
+    return createLimiter({ max: 30, windowMs: 60_000, message: 'Terlalu banyak permintaan unggah/perubahan bukti. Coba lagi sebentar.' })(req, res, next);
+  }
+  next();
+});
+app.use('/api/evaluations', (req, res, next) => {
+  if (req.method === 'POST' || req.method === 'DELETE') {
+    return createLimiter({ max: 40, windowMs: 60_000 })(req, res, next);
+  }
+  next();
+});
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
