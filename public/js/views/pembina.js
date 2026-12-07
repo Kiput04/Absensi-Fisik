@@ -168,10 +168,10 @@ export async function renderRekapBulanan(container, user) {
     <div class="page-head">
       <div>
         <h2>Rekap Bulanan</h2>
-        <p class="muted">Laporan kehadiran semua anak per bulan. Bisa dicetak/disimpan sebagai PDF.</p>
+        <p class="muted">Laporan kehadiran semua anak per bulan. Bisa disimpan sebagai PDF.</p>
       </div>
       <div class="page-actions no-print">
-        <button class="btn btn-primary btn-sm" id="print-rekap" type="button">Cetak / PDF</button>
+        <button class="btn btn-primary btn-sm" id="print-rekap" type="button">Simpan PDF</button>
       </div>
     </div>
     <div class="card no-print">
@@ -272,7 +272,12 @@ export async function renderRekapBulanan(container, user) {
     activeMonth = e.target.value || nowMonth;
     renderPanel();
   });
-  container.querySelector('#print-rekap').addEventListener('click', () => window.print());
+  container.querySelector('#print-rekap').addEventListener('click', () => {
+    const prevTitle = document.title;
+    document.title = `Rekap-Kehadiran-${activeMonth}`;
+    window.print();
+    setTimeout(() => { document.title = prevTitle; }, 500);
+  });
 
   renderPanel();
 }
