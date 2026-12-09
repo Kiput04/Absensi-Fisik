@@ -94,7 +94,7 @@ export async function renderEvaluations(container, currentUser) {
             <th rowspan="2">Anggota</th>
             <th rowspan="2">JK</th>
             <th colspan="2">Samapta A (Lari 12')</th>
-            <th colspan="5">Samapta B</th>
+            <th colspan="9">Samapta B</th>
             <th rowspan="2">TKJ<br><small class="muted">(A+B)/2</small></th>
             <th colspan="2">Renang 25 m</th>
             <th rowspan="2">Nilai Akhir<br><small class="muted">TKJ×0,8 + Renang×0,2</small></th>
@@ -102,14 +102,18 @@ export async function renderEvaluations(container, currentUser) {
           </tr>
           <tr>
             <th>Meter</th><th>Nilai</th>
-            <th>Pull/Chin</th><th>Sit Up</th><th>Push Up</th><th>Shuttle (dtk)</th><th>Nilai B</th>
+            <th>Pull/Chin</th><th>Nilai</th>
+            <th>Sit Up</th><th>Nilai</th>
+            <th>Push Up</th><th>Nilai</th>
+            <th>Shuttle</th><th>Nilai</th>
+            <th>Nilai B</th>
             <th>Detik</th><th>Nilai</th>
           </tr>
         </thead>
         <tbody>
           ${evaluations.map((ev) => {
             const d = ev.scores?.detail || {};
-            const raw = (v, unit='') => (v === null || v === undefined || v === '') ? '<span class="muted">-</span>' : `${escapeHtml(v)}${unit ? ` <small class="muted">${escapeHtml(unit)}</small>` : ''}`;
+            const raw = (v) => (v === null || v === undefined || v === '') ? '<span class="muted">-</span>' : escapeHtml(v);
             const n = (v) => (v === null || v === undefined) ? '<span class="muted">-</span>' : gradeBadge(v);
             return `
             <tr>
@@ -118,10 +122,14 @@ export async function renderEvaluations(container, currentUser) {
               <td>${escapeHtml(ev.gender || '-')}</td>
               <td>${raw(ev.lari_meter)}</td>
               <td>${n(d.lari_meter ?? ev.scores?.samaptaA)}</td>
-              <td>${raw(ev.pull_up)} ${n(d.pull_up)}</td>
-              <td>${raw(ev.sit_up)} ${n(d.sit_up)}</td>
-              <td>${raw(ev.push_up)} ${n(d.push_up)}</td>
-              <td>${raw(ev.shuttle_run)} ${n(d.shuttle_run)}</td>
+              <td>${raw(ev.pull_up)}</td>
+              <td>${n(d.pull_up)}</td>
+              <td>${raw(ev.sit_up)}</td>
+              <td>${n(d.sit_up)}</td>
+              <td>${raw(ev.push_up)}</td>
+              <td>${n(d.push_up)}</td>
+              <td>${raw(ev.shuttle_run)}</td>
+              <td>${n(d.shuttle_run)}</td>
               <td><strong>${n(ev.scores?.samaptaB)}</strong></td>
               <td><strong>${n(ev.scores?.tkj)}</strong></td>
               <td>${raw(ev.renang_detik)}</td>
