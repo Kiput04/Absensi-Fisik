@@ -313,3 +313,8 @@ tr:last-child td { border-bottom: 0; }
 .eval-group h4 { margin: 0 0 10px; font-size: 14px; }
 .eval-b-items { font-size: 12px; line-height: 1.7; min-width: 220px; }
 .eval-b-avg { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; font-weight: 600; }
+
+/* Evaluasi table */
+.eval-table th, .eval-table td { vertical-align: middle; text-align: center; white-space: nowrap; }
+.eval-table td:nth-child(2) { text-align: left; white-space: normal; min-width: 140px; }
+.eval-table .badge { margin-left: 4px; }

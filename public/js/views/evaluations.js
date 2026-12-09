@@ -87,41 +87,49 @@ export async function renderEvaluations(container, currentUser) {
     <div class="card">
       <h3>Riwayat evaluasi</h3>
       ${!evaluations.length ? emptyState('Belum ada data evaluasi samapta.') : `
-      <div class="table-wrap"><table>
+      <div class="table-wrap"><table class="eval-table">
         <thead>
           <tr>
-            <th>Tanggal</th>
-            <th>Anggota</th>
-            <th>JK</th>
-            <th>Samapta A<br><small class="muted">Lari 12'</small></th>
-            <th>Samapta B<br><small class="muted">(Pull+Sit+Push+Run)/4</small></th>
-            <th>TKJ<br><small class="muted">(A+B)/2</small></th>
-            <th>Renang<br><small class="muted">25m</small></th>
-            <th>Nilai akhir<br><small class="muted">TKJ×0,8 + Renang×0,2</small></th>
-            ${isAdmin ? '<th></th>' : ''}
+            <th rowspan="2">Tanggal</th>
+            <th rowspan="2">Anggota</th>
+            <th rowspan="2">JK</th>
+            <th colspan="2">Samapta A (Lari 12')</th>
+            <th colspan="5">Samapta B</th>
+            <th rowspan="2">TKJ<br><small class="muted">(A+B)/2</small></th>
+            <th colspan="2">Renang 25 m</th>
+            <th rowspan="2">Nilai Akhir<br><small class="muted">TKJ×0,8 + Renang×0,2</small></th>
+            ${isAdmin ? '<th rowspan="2">Aksi</th>' : ''}
+          </tr>
+          <tr>
+            <th>Meter</th><th>Nilai</th>
+            <th>Pull/Chin</th><th>Sit Up</th><th>Push Up</th><th>Shuttle (dtk)</th><th>Nilai B</th>
+            <th>Detik</th><th>Nilai</th>
           </tr>
         </thead>
         <tbody>
-          ${evaluations.map((ev) => `
+          ${evaluations.map((ev) => {
+            const d = ev.scores?.detail || {};
+            const raw = (v, unit='') => (v === null || v === undefined || v === '') ? '<span class="muted">-</span>' : `${escapeHtml(v)}${unit ? ` <small class="muted">${escapeHtml(unit)}</small>` : ''}`;
+            const n = (v) => (v === null || v === undefined) ? '<span class="muted">-</span>' : gradeBadge(v);
+            return `
             <tr>
               <td>${formatDate(ev.eval_date)}</td>
               <td><strong>${escapeHtml(ev.member_name)}</strong>${ev.note ? `<br><small class="muted">${escapeHtml(ev.note)}</small>` : ''}</td>
               <td>${escapeHtml(ev.gender || '-')}</td>
-              ${scoreCell(ev.lari_meter, ev.scores?.samaptaA, 'm')}
-              <td>
-                <div class="eval-b-items">
-                  ${['pull_up','sit_up','push_up','shuttle_run'].map((k) => {
-                    const it = by(k); const raw = ev[k]; const sc = ev.scores?.detail?.[k];
-                    return `<span class="muted">${escapeHtml(it?.label || k)}:</span> ${raw ?? '-'} ${gradeBadge(sc)}`;
-                  }).join('<br>')}
-                  <div class="eval-b-avg"><span class="muted">Nilai B:</span> ${gradeBadge(ev.scores?.samaptaB)}</div>
-                </div>
-              </td>
-              <td>${gradeBadge(ev.scores?.tkj)}</td>
-              ${scoreCell(ev.renang_detik, ev.scores?.samaptaC, 'dtk')}
-              <td>${gradeBadge(ev.scores?.total)}<br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
+              <td>${raw(ev.lari_meter)}</td>
+              <td>${n(d.lari_meter ?? ev.scores?.samaptaA)}</td>
+              <td>${raw(ev.pull_up)} ${n(d.pull_up)}</td>
+              <td>${raw(ev.sit_up)} ${n(d.sit_up)}</td>
+              <td>${raw(ev.push_up)} ${n(d.push_up)}</td>
+              <td>${raw(ev.shuttle_run)} ${n(d.shuttle_run)}</td>
+              <td><strong>${n(ev.scores?.samaptaB)}</strong></td>
+              <td><strong>${n(ev.scores?.tkj)}</strong></td>
+              <td>${raw(ev.renang_detik)}</td>
+              <td>${n(d.renang_detik ?? ev.scores?.samaptaC)}</td>
+              <td><strong>${n(ev.scores?.total)}</strong><br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
               ${isAdmin ? `<td><button class="btn btn-sm btn-danger" data-del-eval="${ev.id}">Hapus</button></td>` : ''}
-            </tr>`).join('')}
+            </tr>`;
+          }).join('')}
         </tbody>
       </table></div>`}
     </div>`;
