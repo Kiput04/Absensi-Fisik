@@ -95,9 +95,9 @@ export async function renderEvaluations(container, currentUser) {
             <th rowspan="2">JK</th>
             <th colspan="2">Samapta A (Lari 12')</th>
             <th colspan="9">Samapta B</th>
-            <th rowspan="2">TKJ<br><small class="muted">(A+B)/2</small></th>
+            <th rowspan="2">TKJ</th>
             <th colspan="2">Renang 25 m</th>
-            <th rowspan="2">Nilai Akhir<br><small class="muted">TKJ×0,8 + Renang×0,2</small></th>
+            <th rowspan="2">Nilai Akhir</th>
             ${isAdmin ? '<th rowspan="2">Aksi</th>' : ''}
           </tr>
           <tr>

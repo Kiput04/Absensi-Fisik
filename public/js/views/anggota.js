@@ -70,8 +70,8 @@ export async function renderDashboard(container) {
           : `<div class="stats-grid">
               <div class="stat-card accent"><span class="stat-label">Nilai A (Lari)</span><strong>${evalBadge(latestEval.scores?.samaptaA)}</strong></div>
               <div class="stat-card"><span class="stat-label">Nilai B</span><strong>${evalBadge(latestEval.scores?.samaptaB)}</strong></div>
-              <div class="stat-card accent"><span class="stat-label">TKJ</span><strong>${evalBadge(latestEval.scores?.tkj)}</strong><small>(A+B)/2</small></div>
-              <div class="stat-card"><span class="stat-label">Nilai Akhir</span><strong>${evalBadge(latestEval.scores?.total)}</strong><small>TKJx0,8 + Renangx0,2</small></div>
+              <div class="stat-card accent"><span class="stat-label">TKJ</span><strong>${evalBadge(latestEval.scores?.tkj)}</strong></div>
+              <div class="stat-card"><span class="stat-label">Nilai Akhir</span><strong>${evalBadge(latestEval.scores?.total)}</strong></div>
             </div>`
       }
     </div>
