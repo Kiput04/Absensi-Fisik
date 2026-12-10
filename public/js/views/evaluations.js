@@ -57,20 +57,20 @@ export async function renderEvaluations(container, currentUser) {
               <th rowspan="2">No</th>
               <th rowspan="2">Anggota</th>
               <th rowspan="2">JK</th>
-              <th colspan="2">Samapta A (Lari 12')</th>
-              <th colspan="9">Samapta B</th>
-              <th rowspan="2">TKJ</th>
-              <th colspan="2">Renang 25 m</th>
-              <th rowspan="2">Nilai Akhir</th>
+              <th colspan="2" class="eval-group eval-group-a">Samapta A (Lari 12')</th>
+              <th colspan="9" class="eval-group eval-group-b">Samapta B</th>
+              <th rowspan="2" class="eval-group eval-group-tkj">TKJ</th>
+              <th colspan="2" class="eval-group eval-group-renang">Renang 25 m</th>
+              <th rowspan="2" class="eval-group eval-group-final">Nilai Akhir</th>
             </tr>
             <tr>
-              <th>Meter</th><th>Nilai</th>
-              <th>Pull/Chin</th><th>Nilai</th>
-              <th>Sit Up</th><th>Nilai</th>
-              <th>Push Up</th><th>Nilai</th>
-              <th>Shuttle</th><th>Nilai</th>
-              <th>Nilai B</th>
-              <th>Detik</th><th>Nilai</th>
+              <th class="eval-sub-a">Meter</th><th class="eval-sub-a">Nilai</th>
+              <th class="eval-sub-b">Pull/Chin</th><th class="eval-sub-b">Nilai</th>
+              <th class="eval-sub-b">Sit Up</th><th class="eval-sub-b">Nilai</th>
+              <th class="eval-sub-b">Push Up</th><th class="eval-sub-b">Nilai</th>
+              <th class="eval-sub-b">Shuttle</th><th class="eval-sub-b">Nilai</th>
+              <th class="eval-sub-b">Nilai B</th>
+              <th class="eval-sub-renang">Detik</th><th class="eval-sub-renang">Nilai</th>
             </tr>
           </thead>
           <tbody>
@@ -83,21 +83,21 @@ export async function renderEvaluations(container, currentUser) {
                 <td>${idx + 1}</td>
                 <td><strong>${escapeHtml(ev.member_name)}</strong></td>
                 <td>${escapeHtml(ev.gender || '-')}</td>
-                <td>${raw(ev.lari_meter)}</td>
-                <td>${n(d.lari_meter ?? ev.scores?.samaptaA)}</td>
-                <td>${raw(ev.pull_up)}</td>
-                <td>${n(d.pull_up)}</td>
-                <td>${raw(ev.sit_up)}</td>
-                <td>${n(d.sit_up)}</td>
-                <td>${raw(ev.push_up)}</td>
-                <td>${n(d.push_up)}</td>
-                <td>${raw(ev.shuttle_run)}</td>
-                <td>${n(d.shuttle_run)}</td>
-                <td><strong>${n(ev.scores?.samaptaB)}</strong></td>
-                <td><strong>${n(ev.scores?.tkj)}</strong></td>
-                <td>${raw(ev.renang_detik)}</td>
-                <td>${n(d.renang_detik ?? ev.scores?.samaptaC)}</td>
-                <td><strong>${n(ev.scores?.total)}</strong><br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
+                <td class="eval-col-a">${raw(ev.lari_meter)}</td>
+                <td class="eval-col-a">${n(d.lari_meter ?? ev.scores?.samaptaA)}</td>
+                <td class="eval-col-b">${raw(ev.pull_up)}</td>
+                <td class="eval-col-b">${n(d.pull_up)}</td>
+                <td class="eval-col-b">${raw(ev.sit_up)}</td>
+                <td class="eval-col-b">${n(d.sit_up)}</td>
+                <td class="eval-col-b">${raw(ev.push_up)}</td>
+                <td class="eval-col-b">${n(d.push_up)}</td>
+                <td class="eval-col-b">${raw(ev.shuttle_run)}</td>
+                <td class="eval-col-b">${n(d.shuttle_run)}</td>
+                <td class="eval-col-b eval-col-b-total"><strong>${n(ev.scores?.samaptaB)}</strong></td>
+                <td class="eval-col-tkj"><strong>${n(ev.scores?.tkj)}</strong></td>
+                <td class="eval-col-renang">${raw(ev.renang_detik)}</td>
+                <td class="eval-col-renang">${n(d.renang_detik ?? ev.scores?.samaptaC)}</td>
+                <td class="eval-col-final"><strong>${n(ev.scores?.total)}</strong><br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
               </tr>`;
             }).join('')}
           </tbody>
