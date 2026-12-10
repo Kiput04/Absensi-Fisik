@@ -143,33 +143,47 @@ async function loadHtml2Pdf() {
 
 /**
  * Download an element as a PDF file (HP + laptop/PC).
- * Generates a real .pdf file and triggers download.
+ * - Mobile: Web Share API (save/share sheet) when available.
+ * - Desktop/others: direct file download.
  */
 export async function downloadElementPdf(element, filename, opts = {}) {
   const name = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
   const orientation = opts.orientation || 'portrait';
   const margin = opts.margin ?? 8;
   const html2pdf = await loadHtml2Pdf();
+
   // Clone into a clean offscreen container so styles/layout are consistent
   const wrap = document.createElement('div');
   wrap.style.position = 'fixed';
   wrap.style.left = '-10000px';
   wrap.style.top = '0';
-  wrap.style.width = orientation === 'landscape' ? '1120px' : '800px';
+  // Wide enough so wide tables (evaluasi) are not cropped; html2pdf scales to PDF page width.
+  wrap.style.width = orientation === 'landscape' ? '1500px' : '900px';
   wrap.style.background = '#fff';
-  wrap.style.padding = '12px';
+  wrap.style.padding = '8px';
   wrap.style.zIndex = '-1';
   const clone = element.cloneNode(true);
   clone.querySelectorAll('.no-print').forEach((n) => n.remove());
   clone.querySelectorAll('.table-wrap').forEach((n) => { n.style.overflow = 'visible'; n.style.width = '100%'; });
+  // Compact eval table so all columns fit when scaled to A4 landscape
+  clone.querySelectorAll('.eval-table').forEach((t) => {
+    t.style.fontSize = '9px';
+    t.style.width = '100%';
+    t.style.tableLayout = 'auto';
+    t.querySelectorAll('th,td').forEach((cell) => { cell.style.padding = '3px 4px'; });
+  });
   wrap.appendChild(clone);
   document.body.appendChild(wrap);
 
+  // Let layout settle before capture
+  await new Promise((r) => setTimeout(r, 50));
+
+  const captureWidth = Math.max(wrap.scrollWidth, clone.scrollWidth, wrap.clientWidth);
   const opt = {
     margin,
     filename: name,
     image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: wrap.scrollWidth },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth },
     jsPDF: { unit: 'mm', format: 'a4', orientation },
     pagebreak: { mode: ['css', 'legacy'] },
   };
@@ -178,8 +192,21 @@ export async function downloadElementPdf(element, filename, opts = {}) {
     const worker = html2pdf().set(opt).from(clone).toPdf();
     const pdf = await worker.get('pdf');
     const blob = pdf.output('blob');
+    const file = new File([blob], name, { type: 'application/pdf' });
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-    // Direct file download (works on laptop/PC and most mobile browsers including modern iOS)
+    // Mobile: native share/save sheet (best for HP, avoids "open new tab only")
+    if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // user cancelled
+        // fall through to download
+      }
+    }
+
+    // Direct file download (laptop/PC and Android browsers)
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -189,11 +216,7 @@ export async function downloadElementPdf(element, filename, opts = {}) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-
-    // Fallback for browsers that ignore download attribute: navigate to blob
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 30000);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   } finally {
     wrap.remove();
   }
