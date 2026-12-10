@@ -329,6 +329,11 @@ tr:last-child td { border-bottom: 0; }
 .eval-b-items { font-size: 12px; line-height: 1.7; min-width: 220px; }
 .eval-b-avg { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; font-weight: 600; }
 
+/* Evaluasi chart */
+.eval-chart-card .card-head { align-items: flex-start; gap: 12px; }
+.eval-chart-wrap { width: 100%; overflow-x: auto; }
+.eval-line-chart { width: 100%; min-width: 420px; height: auto; display: block; }
+
 /* Evaluasi table */
 .eval-table { border-collapse: separate; border-spacing: 0; width: 100%; }
 .eval-table th, .eval-table td { vertical-align: middle; text-align: center; white-space: nowrap; padding: 9px 10px; border-bottom: 1px solid #e6edf3; }

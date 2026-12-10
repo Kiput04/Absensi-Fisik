@@ -105,6 +105,73 @@ export async function renderEvaluations(container, currentUser) {
       </div>`;
   };
 
+  const isAnggota = currentUser?.role === 'anggota';
+  const chartRows = isAnggota
+    ? [...evaluations]
+        .filter((e) => e.scores?.total !== null && e.scores?.total !== undefined)
+        .sort((a, b) => String(a.eval_date).localeCompare(String(b.eval_date)))
+    : [];
+
+  const renderEvalChart = (rows) => {
+    if (!rows.length) return '';
+    const w = 760;
+    const h = 260;
+    const pad = { top: 20, right: 24, bottom: 42, left: 44 };
+    const innerW = w - pad.left - pad.right;
+    const innerH = h - pad.top - pad.bottom;
+    const vals = rows.map((r) => Number(r.scores.total));
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    const yMin = Math.max(0, Math.floor((minV - 5) / 10) * 10);
+    const yMax = Math.min(100, Math.ceil((maxV + 5) / 10) * 10 || 100);
+    const span = Math.max(1, yMax - yMin);
+    const xFor = (i) => pad.left + (rows.length === 1 ? innerW / 2 : (i * innerW) / (rows.length - 1));
+    const yFor = (v) => pad.top + innerH - ((Number(v) - yMin) / span) * innerH;
+    const points = vals.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(' ');
+    const area = `${pad.left},${(pad.top + innerH).toFixed(1)} ${points} ${pad.left + (rows.length === 1 ? innerW / 2 : innerW)},${(pad.top + innerH).toFixed(1)}`;
+    const yTicks = 4;
+    const grid = Array.from({ length: yTicks + 1 }, (_, i) => {
+      const v = yMin + (span * i) / yTicks;
+      const y = yFor(v);
+      return `
+        <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="#dbe8e6" stroke-dasharray="4 4" />
+        <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#6b7c85">${v.toFixed(0)}</text>`;
+    }).join('');
+    const dots = rows.map((r, i) => {
+      const v = Number(r.scores.total);
+      const x = xFor(i);
+      const y = yFor(v);
+      const label = escapeHtml(formatDate(r.eval_date));
+      return `
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#1f8f78" stroke="#ffffff" stroke-width="2"></circle>
+        <text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle" font-size="11" fill="#1f6a5a" font-weight="700">${v.toFixed(2)}</text>
+        <text x="${x.toFixed(1)}" y="${(h - 10).toFixed(1)}" text-anchor="middle" font-size="11" fill="#5f6f78">${label}</text>`;
+    }).join('');
+    const first = vals[0];
+    const last = vals[vals.length - 1];
+    const diff = last - first;
+    const trend = rows.length < 2 ? 'Belum ada pembanding' : diff > 0 ? `Naik +${diff.toFixed(2)}` : diff < 0 ? `Turun ${diff.toFixed(2)}` : 'Stabil (tidak berubah)';
+    const trendClass = diff > 0 ? 'badge good' : diff < 0 ? 'badge bad' : 'badge medium';
+    return `
+      <div class="card eval-chart-card">
+        <div class="card-head">
+          <div>
+            <h3>Grafik Nilai Akhir</h3>
+            <p class="muted">Perkembangan nilai akhir samapta kamu dari waktu ke waktu.</p>
+          </div>
+          <span class="${trendClass}">${escapeHtml(trend)}</span>
+        </div>
+        <div class="eval-chart-wrap">
+          <svg class="eval-line-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Grafik garis nilai akhir evaluasi">
+            ${grid}
+            <polyline fill="none" stroke="#1f8f78" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${points}"></polyline>
+            <polygon fill="rgba(31,143,120,0.12)" points="${area}"></polygon>
+            ${dots}
+          </svg>
+        </div>
+      </div>`;
+  };
+
   container.innerHTML = `
     <div class="page-head">
       <div>
@@ -112,6 +179,8 @@ export async function renderEvaluations(container, currentUser) {
         <p class="muted">Penilaian mengacu tabel penerimaan Polri (tanpa usia), dibedakan jenis kelamin.</p>
       </div>
     </div>
+
+    ${isAnggota ? renderEvalChart(chartRows) : ''}
 
     ${isPembina ? `
     <div class="card no-print">
