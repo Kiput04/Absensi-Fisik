@@ -306,6 +306,10 @@ tr:last-child td { border-bottom: 0; }
   .content { padding: 0; max-width: none; }
   .card { box-shadow: none; border: 1px solid #d1d5db; }
   .print-area { border: 0; padding: 0; }
+  body.print-eval-report .page-head,
+  body.print-eval-report #eval-report-wrap ~ .card,
+  body.print-eval-report .card:not(.print-area) { display: none !important; }
+  body.print-eval-report #eval-report-wrap .card.print-area { display: block !important; }
 }
 
 /* Evaluasi samapta */

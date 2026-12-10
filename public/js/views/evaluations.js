@@ -36,6 +36,75 @@ export async function renderEvaluations(container, currentUser) {
   const by = (key) => items.find((i) => i.key === key);
   const groups = ['A', 'B', 'C'].map((k) => ({ key: k, ...SAMAPTA[k], items: items.filter((i) => i.samapta === k) }));
 
+  const isPembina = currentUser?.role === 'pembina';
+  const dates = [...new Set(evaluations.map((e) => e.eval_date))].sort().reverse();
+  let selectedDate = dates[0] || new Date().toISOString().slice(0, 10);
+
+  const renderReport = (date) => {
+    const rows = evaluations.filter((e) => e.eval_date === date);
+    return `
+      <div class="card print-area">
+        <div class="card-head">
+          <div>
+            <h3>Laporan Evaluasi Samapta</h3>
+            <p class="muted">Tanggal evaluasi: ${escapeHtml(formatDate(date))}${currentUser?.full_name ? ` • Pembina: ${escapeHtml(currentUser.full_name)}` : ''}</p>
+          </div>
+        </div>
+        ${!rows.length ? '<p class="muted">Tidak ada data evaluasi pada tanggal ini.</p>' : `
+        <div class="table-wrap"><table class="eval-table">
+          <thead>
+            <tr>
+              <th rowspan="2">No</th>
+              <th rowspan="2">Anggota</th>
+              <th rowspan="2">JK</th>
+              <th colspan="2">Samapta A (Lari 12')</th>
+              <th colspan="9">Samapta B</th>
+              <th rowspan="2">TKJ</th>
+              <th colspan="2">Renang 25 m</th>
+              <th rowspan="2">Nilai Akhir</th>
+            </tr>
+            <tr>
+              <th>Meter</th><th>Nilai</th>
+              <th>Pull/Chin</th><th>Nilai</th>
+              <th>Sit Up</th><th>Nilai</th>
+              <th>Push Up</th><th>Nilai</th>
+              <th>Shuttle</th><th>Nilai</th>
+              <th>Nilai B</th>
+              <th>Detik</th><th>Nilai</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((ev, idx) => {
+              const d = ev.scores?.detail || {};
+              const raw = (v) => (v === null || v === undefined || v === '') ? '<span class="muted">-</span>' : escapeHtml(v);
+              const n = (v) => (v === null || v === undefined) ? '<span class="muted">-</span>' : gradeBadge(v);
+              return `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${escapeHtml(ev.member_name)}</strong></td>
+                <td>${escapeHtml(ev.gender || '-')}</td>
+                <td>${raw(ev.lari_meter)}</td>
+                <td>${n(d.lari_meter ?? ev.scores?.samaptaA)}</td>
+                <td>${raw(ev.pull_up)}</td>
+                <td>${n(d.pull_up)}</td>
+                <td>${raw(ev.sit_up)}</td>
+                <td>${n(d.sit_up)}</td>
+                <td>${raw(ev.push_up)}</td>
+                <td>${n(d.push_up)}</td>
+                <td>${raw(ev.shuttle_run)}</td>
+                <td>${n(d.shuttle_run)}</td>
+                <td><strong>${n(ev.scores?.samaptaB)}</strong></td>
+                <td><strong>${n(ev.scores?.tkj)}</strong></td>
+                <td>${raw(ev.renang_detik)}</td>
+                <td>${n(d.renang_detik ?? ev.scores?.samaptaC)}</td>
+                <td><strong>${n(ev.scores?.total)}</strong><br><small class="muted">${escapeHtml(ev.kategori || '')}</small></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table></div>`}
+      </div>`;
+  };
+
   container.innerHTML = `
     <div class="page-head">
       <div>
@@ -43,6 +112,29 @@ export async function renderEvaluations(container, currentUser) {
         <p class="muted">Penilaian mengacu tabel penerimaan Polri (tanpa usia), dibedakan jenis kelamin.</p>
       </div>
     </div>
+
+    ${isPembina ? `
+    <div class="card no-print">
+      <div class="card-head">
+        <h3>Download Laporan PDF</h3>
+      </div>
+      <div class="form-row" style="align-items:end;">
+        <div>
+          <label for="eval-report-date">Pilih tanggal evaluasi</label>
+          <select id="eval-report-date">
+            ${dates.length
+              ? dates.map((d) => `<option value="${escapeHtml(d)}"${d === selectedDate ? ' selected' : ''}>${escapeHtml(formatDate(d))}</option>`).join('')
+              : `<option value="">Belum ada tanggal evaluasi</option>`}
+          </select>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-primary btn-sm" id="eval-download-pdf" type="button" ${dates.length ? '' : 'disabled'}>Simpan PDF</button>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top:8px;">Pilih tanggal, lalu klik Simpan PDF. Laporan yang diunduh hanya data pada tanggal tersebut.</p>
+    </div>
+    <div id="eval-report-wrap">${renderReport(selectedDate)}</div>
+    ` : ''}
 
     ${isAdmin ? `
     <div class="card">
@@ -179,5 +271,23 @@ export async function renderEvaluations(container, currentUser) {
         showToast(err.message);
       }
     });
+  });
+
+  const reportDateSel = container.querySelector('#eval-report-date');
+  const reportWrap = container.querySelector('#eval-report-wrap');
+  reportDateSel?.addEventListener('change', () => {
+    selectedDate = reportDateSel.value;
+    if (reportWrap) reportWrap.innerHTML = renderReport(selectedDate);
+  });
+  container.querySelector('#eval-download-pdf')?.addEventListener('click', () => {
+    if (!selectedDate) return;
+    const prevTitle = document.title;
+    document.title = `Evaluasi-Samapta-${selectedDate}`;
+    document.body.classList.add('print-eval-report');
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+      document.body.classList.remove('print-eval-report');
+    }, 500);
   });
 }
