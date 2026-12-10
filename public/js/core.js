@@ -158,32 +158,58 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   wrap.style.left = '-10000px';
   wrap.style.top = '0';
   // Wide enough so wide tables (evaluasi) are not cropped; html2pdf scales to PDF page width.
-  wrap.style.width = orientation === 'landscape' ? '1500px' : '900px';
+  wrap.style.width = orientation === 'landscape' ? '1600px' : '900px';
   wrap.style.background = '#fff';
-  wrap.style.padding = '8px';
+  wrap.style.padding = '10px';
+  wrap.style.boxSizing = 'border-box';
   wrap.style.zIndex = '-1';
   const clone = element.cloneNode(true);
   clone.querySelectorAll('.no-print').forEach((n) => n.remove());
-  clone.querySelectorAll('.table-wrap').forEach((n) => { n.style.overflow = 'visible'; n.style.width = '100%'; });
+  clone.style.width = '100%';
+  clone.style.maxWidth = '100%';
+  clone.style.boxSizing = 'border-box';
+  clone.style.overflow = 'visible';
+  clone.querySelectorAll('.table-wrap').forEach((n) => { n.style.overflow = 'visible'; n.style.width = '100%'; n.style.maxWidth = '100%'; });
   // Compact eval table so all columns fit when scaled to A4 landscape
   clone.querySelectorAll('.eval-table').forEach((t) => {
-    t.style.fontSize = '9px';
+    t.style.fontSize = '8.5px';
     t.style.width = '100%';
-    t.style.tableLayout = 'auto';
-    t.querySelectorAll('th,td').forEach((cell) => { cell.style.padding = '3px 4px'; });
+    t.style.maxWidth = '100%';
+    t.style.tableLayout = 'fixed';
+    t.style.borderCollapse = 'collapse';
+    t.querySelectorAll('th,td').forEach((cell) => {
+      cell.style.padding = '3px 3px';
+      cell.style.lineHeight = '1.25';
+      cell.style.whiteSpace = 'normal';
+      cell.style.wordBreak = 'break-word';
+      cell.style.overflowWrap = 'break-word';
+      cell.style.boxSizing = 'border-box';
+    });
+    // keep number/badge cells compact and centered
+    t.querySelectorAll('td').forEach((cell) => { cell.style.verticalAlign = 'middle'; });
+  });
+  // Give the name column a bit more room, keep others tight
+  clone.querySelectorAll('.eval-table tr').forEach((tr) => {
+    const cells = [...tr.children];
+    if (cells.length >= 18) {
+      // No, Nama, JK, A-meter,A-nilai, B(9 cols), TKJ, Renang detik,nilai, Nilai Akhir = 18
+      const widths = ['3%', '12%', '4%', '5%', '5%', '5%', '4%', '5%', '4%', '5%', '4%', '5%', '4%', '6%', '5%', '6%', '5%', '8%'];
+      cells.forEach((cell, i) => { if (widths[i]) { cell.style.width = widths[i]; } });
+    }
   });
   wrap.appendChild(clone);
   document.body.appendChild(wrap);
 
   // Let layout settle before capture
-  await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 80));
 
-  const captureWidth = Math.max(wrap.scrollWidth, clone.scrollWidth, wrap.clientWidth);
+  const captureWidth = Math.max(wrap.clientWidth, clone.scrollWidth, clone.offsetWidth, 1200);
+  const captureHeight = Math.max(wrap.scrollHeight, clone.scrollHeight, clone.offsetHeight);
   const opt = {
     margin,
     filename: name,
     image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth, height: captureHeight },
     jsPDF: { unit: 'mm', format: 'a4', orientation },
     pagebreak: { mode: ['css', 'legacy'] },
   };
