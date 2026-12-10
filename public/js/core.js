@@ -158,7 +158,7 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   wrap.style.left = '-10000px';
   wrap.style.top = '0';
   // Wide enough so wide tables (evaluasi) are not cropped; html2pdf scales to PDF page width.
-  wrap.style.width = orientation === 'landscape' ? '1600px' : '900px';
+  wrap.style.width = orientation === 'landscape' ? '1400px' : '900px';
   wrap.style.background = '#fff';
   wrap.style.padding = '10px';
   wrap.style.boxSizing = 'border-box';
@@ -172,38 +172,42 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   clone.querySelectorAll('.table-wrap').forEach((n) => { n.style.overflow = 'visible'; n.style.width = '100%'; n.style.maxWidth = '100%'; });
   // Compact eval table so all columns fit when scaled to A4 landscape
   clone.querySelectorAll('.eval-table').forEach((t) => {
-    t.style.fontSize = '8.5px';
+    t.style.fontSize = '9px';
     t.style.width = '100%';
     t.style.maxWidth = '100%';
-    t.style.tableLayout = 'fixed';
+    t.style.tableLayout = 'auto';
     t.style.borderCollapse = 'collapse';
     t.querySelectorAll('th,td').forEach((cell) => {
-      cell.style.padding = '3px 3px';
-      cell.style.lineHeight = '1.25';
-      cell.style.whiteSpace = 'normal';
-      cell.style.wordBreak = 'break-word';
-      cell.style.overflowWrap = 'break-word';
+      cell.style.padding = '3px 4px';
+      cell.style.lineHeight = '1.2';
+      cell.style.whiteSpace = 'nowrap';
+      cell.style.verticalAlign = 'middle';
       cell.style.boxSizing = 'border-box';
     });
-    // keep number/badge cells compact and centered
-    t.querySelectorAll('td').forEach((cell) => { cell.style.verticalAlign = 'middle'; });
-  });
-  // Give the name column a bit more room, keep others tight
-  clone.querySelectorAll('.eval-table tr').forEach((tr) => {
-    const cells = [...tr.children];
-    if (cells.length >= 18) {
-      // No, Nama, JK, A-meter,A-nilai, B(9 cols), TKJ, Renang detik,nilai, Nilai Akhir = 18
-      const widths = ['3%', '12%', '4%', '5%', '5%', '5%', '4%', '5%', '4%', '5%', '4%', '5%', '4%', '6%', '5%', '6%', '5%', '8%'];
-      cells.forEach((cell, i) => { if (widths[i]) { cell.style.width = widths[i]; } });
-    }
+    // allow name and category to wrap
+    t.querySelectorAll('td:nth-child(2), th:nth-child(2)').forEach((cell) => {
+      cell.style.whiteSpace = 'normal';
+      cell.style.minWidth = '110px';
+    });
+    // keep final column readable
+    t.querySelectorAll('td:last-child, th:last-child').forEach((cell) => {
+      cell.style.whiteSpace = 'normal';
+      cell.style.minWidth = '72px';
+    });
+    t.querySelectorAll('.badge').forEach((b) => {
+      b.style.fontSize = '8px';
+      b.style.padding = '1px 4px';
+      b.style.whiteSpace = 'nowrap';
+      b.style.display = 'inline-block';
+    });
   });
   wrap.appendChild(clone);
   document.body.appendChild(wrap);
 
   // Let layout settle before capture
-  await new Promise((r) => setTimeout(r, 80));
+  await new Promise((r) => setTimeout(r, 100));
 
-  const captureWidth = Math.max(wrap.clientWidth, clone.scrollWidth, clone.offsetWidth, 1200);
+  const captureWidth = Math.max(wrap.clientWidth, clone.scrollWidth, clone.offsetWidth, 1100);
   const captureHeight = Math.max(wrap.scrollHeight, clone.scrollHeight, clone.offsetHeight);
   const opt = {
     margin,
