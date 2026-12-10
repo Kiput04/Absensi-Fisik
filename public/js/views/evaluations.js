@@ -1,4 +1,4 @@
-﻿import { api, emptyState, escapeHtml, formatDate, showToast, statusBadge } from '../core.js';
+﻿import { api, downloadElementPdf, emptyState, escapeHtml, formatDate, showToast, statusBadge } from '../core.js';
 
 const SAMAPTA = {
   A: { title: 'Samapta A', desc: 'Lari 12 menit.' },
@@ -348,70 +348,21 @@ export async function renderEvaluations(container, currentUser) {
     selectedDate = reportDateSel.value;
     if (reportWrap) reportWrap.innerHTML = renderReport(selectedDate);
   });
-  container.querySelector('#eval-download-pdf')?.addEventListener('click', () => {
+  container.querySelector('#eval-download-pdf')?.addEventListener('click', async () => {
     if (!selectedDate) return;
     const reportEl = container.querySelector('#eval-report-wrap .print-area');
     if (!reportEl) return;
-    const title = `Evaluasi-Samapta-${selectedDate}`;
-    const styleLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
-      .map((l) => `<link rel="stylesheet" href="${l.href}">`).join('\n');
-    const html = `<!doctype html><html><head><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>${title}</title>
-      ${styleLinks}
-      <style>
-        @page{size:A4 landscape;margin:8mm;}
-        body{background:#fff;margin:0;padding:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
-        .table-wrap{overflow:visible!important;}
-        .eval-table{font-size:10px;width:100%;border-collapse:separate;border-spacing:0;}
-        .eval-table th,.eval-table td{padding:3px 4px;white-space:nowrap;}
-        .eval-table th{white-space:normal;line-height:1.2;}
-        .eval-table td:nth-child(2){white-space:normal;min-width:72px;}
-        .eval-table .badge{font-size:8px;padding:1px 4px;}
-        .card{box-shadow:none;border:0;padding:0;}
-        .card-head h3{font-size:15px;margin:0 0 2px;}
-        .card-head p{font-size:11px;margin:0 0 8px;color:#5f6f78;}
-        .no-print{display:none!important;}
-      </style>
-    </head><body>
-      ${reportEl.outerHTML}
-      <script>
-        window.onload = function(){
-          setTimeout(function(){
-            window.focus();
-            window.print();
-          }, 250);
-        };
-        window.onafterprint = function(){ window.close(); };
-      <\/script>
-    </body></html>`;
-
-    const win = window.open('', '_blank');
-    if (win && win.document) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      return;
+    const btn = container.querySelector('#eval-download-pdf');
+    const prev = btn?.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan PDF...'; }
+    try {
+      await downloadElementPdf(reportEl, `Evaluasi-Samapta-${selectedDate}`, { orientation: 'landscape', margin: 6 });
+      showToast('PDF berhasil diunduh.');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Gagal mengunduh PDF.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev || 'Simpan PDF'; }
     }
-
-    // Fallback (popup blocked): use iframe print
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (!doc) { showToast('Gagal membuka PDF. Izinkan pop-up lalu coba lagi.'); iframe.remove(); return; }
-    doc.open(); doc.write(html); doc.close();
-    iframe.onload = () => {
-      setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => iframe.remove(), 1000);
-      }, 250);
-    };
   });
 }

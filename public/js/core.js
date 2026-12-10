@@ -99,3 +99,56 @@ export function showToast(message, type = 'success') {
 export function emptyState(message) {
   return `<div class="empty">${escapeHtml(message)}</div>`;
 }
+
+let _html2pdfPromise;
+function loadHtml2Pdf() {
+  if (window.html2pdf) return Promise.resolve(window.html2pdf);
+  if (_html2pdfPromise) return _html2pdfPromise;
+  _html2pdfPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    script.async = true;
+    script.onload = () => resolve(window.html2pdf);
+    script.onerror = () => reject(new Error('Gagal memuat modul PDF.'));
+    document.head.appendChild(script);
+  });
+  return _html2pdfPromise;
+}
+
+/**
+ * Download an element as a PDF file (works on mobile/desktop without opening print tab).
+ * @param {HTMLElement} element
+ * @param {string} filename without/with .pdf
+ * @param {{orientation?:'portrait'|'landscape', margin?:number}} opts
+ */
+export async function downloadElementPdf(element, filename, opts = {}) {
+  const name = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  const orientation = opts.orientation || 'portrait';
+  const margin = opts.margin ?? 8;
+  const html2pdf = await loadHtml2Pdf();
+  // Clone into a clean offscreen container so styles/layout are consistent
+  const wrap = document.createElement('div');
+  wrap.style.position = 'fixed';
+  wrap.style.left = '-10000px';
+  wrap.style.top = '0';
+  wrap.style.width = orientation === 'landscape' ? '1120px' : '800px';
+  wrap.style.background = '#fff';
+  wrap.style.padding = '12px';
+  wrap.style.zIndex = '-1';
+  const clone = element.cloneNode(true);
+  clone.querySelectorAll('.no-print').forEach((n) => n.remove());
+  wrap.appendChild(clone);
+  document.body.appendChild(wrap);
+  try {
+    await html2pdf().set({
+      margin,
+      filename: name,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation },
+      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+    }).from(clone).save();
+  } finally {
+    wrap.remove();
+  }
+}

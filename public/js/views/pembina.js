@@ -272,44 +272,21 @@ export async function renderRekapBulanan(container, user) {
     activeMonth = e.target.value || nowMonth;
     renderPanel();
   });
-  container.querySelector('#print-rekap').addEventListener('click', () => {
+  container.querySelector('#print-rekap').addEventListener('click', async () => {
     const reportEl = container.querySelector('.print-area');
     if (!reportEl) return;
-    const title = `Rekap-Kehadiran-${activeMonth}`;
-    const styleLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
-      .map((l) => `<link rel="stylesheet" href="${l.href}">`).join('\n');
-    const html = `<!doctype html><html><head><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>${title}</title>
-      ${styleLinks}
-      <style>
-        @page{size:A4 portrait;margin:10mm;}
-        body{background:#fff;margin:0;padding:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
-        .table-wrap{overflow:visible!important;}
-        .card{box-shadow:none;border:0;padding:0;}
-        .card-head h3{font-size:16px;margin:0 0 2px;}
-        .card-head p{font-size:12px;margin:0 0 8px;color:#5f6f78;}
-        .no-print{display:none!important;}
-      </style>
-    </head><body>
-      ${reportEl.outerHTML}
-      <script>
-        window.onload = function(){ setTimeout(function(){ window.focus(); window.print(); }, 250); };
-        window.onafterprint = function(){ window.close(); };
-      <\/script>
-    </body></html>`;
-    const win = window.open('', '_blank');
-    if (win && win.document) {
-      win.document.open(); win.document.write(html); win.document.close();
-      return;
+    const btn = container.querySelector('#print-rekap');
+    const prev = btn?.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan PDF...'; }
+    try {
+      await downloadElementPdf(reportEl, `Rekap-Kehadiran-${activeMonth}`, { orientation: 'portrait', margin: 8 });
+      showToast('PDF berhasil diunduh.');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Gagal mengunduh PDF.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev || 'Simpan PDF'; }
     }
-    const iframe = document.createElement('iframe');
-    iframe.style.position='fixed'; iframe.style.right='0'; iframe.style.bottom='0'; iframe.style.width='0'; iframe.style.height='0'; iframe.style.border='0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (!doc) { iframe.remove(); window.print(); return; }
-    doc.open(); doc.write(html); doc.close();
-    iframe.onload = () => { setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); setTimeout(() => iframe.remove(), 1000); }, 250); };
   });
 
   renderPanel();
