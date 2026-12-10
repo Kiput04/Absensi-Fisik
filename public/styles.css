@@ -330,6 +330,25 @@ tr:last-child td { border-bottom: 0; }
 .eval-b-avg { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; font-weight: 600; }
 
 /* Evaluasi table */
-.eval-table th, .eval-table td { vertical-align: middle; text-align: center; white-space: nowrap; }
-.eval-table td:nth-child(2) { text-align: left; white-space: normal; min-width: 140px; }
+.eval-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.eval-table th, .eval-table td { vertical-align: middle; text-align: center; white-space: nowrap; padding: 9px 10px; border-bottom: 1px solid #e6edf3; }
+.eval-table td:nth-child(2) { text-align: left; white-space: normal; min-width: 140px; font-weight: 600; color: #1f2937; }
 .eval-table .badge { margin-left: 4px; }
+.eval-table thead th { background: #f1f7f6; color: #23424a; font-size: 12px; font-weight: 700; border-bottom: 2px solid #d7e7e4; }
+.eval-table tbody tr:nth-child(even) { background: #fbfdfd; }
+.eval-table tbody tr:hover { background: #f3faf8; }
+
+/* group colors: soft but clear */
+.eval-table .eval-group-a, .eval-table .eval-sub-a { background: #e8f5f1; color: #1f6a5a; }
+.eval-table .eval-group-b, .eval-table .eval-sub-b { background: #eef4ff; color: #355c9a; }
+.eval-table .eval-group-tkj { background: #fff6e5; color: #9a6700; }
+.eval-table .eval-group-renang, .eval-table .eval-sub-renang { background: #eaf7fb; color: #1f6f8b; }
+.eval-table .eval-group-final { background: #ecf8ee; color: #2f7a4f; }
+
+.eval-table .eval-col-a { background: #f6fbfa; }
+.eval-table .eval-col-b { background: #f8faff; }
+.eval-table .eval-col-b-total { background: #f0f5ff; font-weight: 600; }
+.eval-table .eval-col-tkj { background: #fffbf0; font-weight: 700; }
+.eval-table .eval-col-renang { background: #f5fbfd; }
+.eval-table .eval-col-final { background: #f3faf5; font-weight: 700; }
+.eval-table td.eval-col-final strong { color: #1f6a45; }
