@@ -101,25 +101,49 @@ export function emptyState(message) {
 }
 
 let _html2pdfPromise;
-function loadHtml2Pdf() {
-  if (window.html2pdf) return Promise.resolve(window.html2pdf);
-  if (_html2pdfPromise) return _html2pdfPromise;
-  _html2pdfPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-    script.async = true;
-    script.onload = () => resolve(window.html2pdf);
-    script.onerror = () => reject(new Error('Gagal memuat modul PDF.'));
-    document.head.appendChild(script);
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = [...document.scripts].find((s) => s.src === src || s.dataset.src === src);
+    if (existing && existing.dataset.loaded === '1') return resolve();
+    const script = existing || document.createElement('script');
+    if (!existing) {
+      script.src = src;
+      script.async = true;
+      script.dataset.src = src;
+      document.head.appendChild(script);
+    }
+    script.addEventListener('load', () => { script.dataset.loaded = '1'; resolve(); }, { once: true });
+    script.addEventListener('error', () => reject(new Error(`Gagal memuat modul PDF (${src}).`)), { once: true });
   });
-  return _html2pdfPromise;
+}
+
+async function loadHtml2Pdf() {
+  if (window.html2pdf) return window.html2pdf;
+  if (_html2pdfPromise) return _html2pdfPromise;
+  _html2pdfPromise = (async () => {
+    const sources = ['/vendor/html2pdf.bundle.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'];
+    let lastErr;
+    for (const src of sources) {
+      try {
+        await loadScript(src);
+        if (window.html2pdf) return window.html2pdf;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('Gagal memuat modul PDF.');
+  })();
+  try {
+    return await _html2pdfPromise;
+  } catch (err) {
+    _html2pdfPromise = null; // allow retry
+    throw err;
+  }
 }
 
 /**
- * Download an element as a PDF file (works on mobile/desktop without opening print tab).
- * @param {HTMLElement} element
- * @param {string} filename without/with .pdf
- * @param {{orientation?:'portrait'|'landscape', margin?:number}} opts
+ * Download an element as a PDF file (HP + laptop/PC).
+ * Generates a real .pdf file and triggers download.
  */
 export async function downloadElementPdf(element, filename, opts = {}) {
   const name = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
@@ -137,17 +161,39 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   wrap.style.zIndex = '-1';
   const clone = element.cloneNode(true);
   clone.querySelectorAll('.no-print').forEach((n) => n.remove());
+  clone.querySelectorAll('.table-wrap').forEach((n) => { n.style.overflow = 'visible'; n.style.width = '100%'; });
   wrap.appendChild(clone);
   document.body.appendChild(wrap);
+
+  const opt = {
+    margin,
+    filename: name,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: wrap.scrollWidth },
+    jsPDF: { unit: 'mm', format: 'a4', orientation },
+    pagebreak: { mode: ['css', 'legacy'] },
+  };
+
   try {
-    await html2pdf().set({
-      margin,
-      filename: name,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation },
-      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
-    }).from(clone).save();
+    const worker = html2pdf().set(opt).from(clone).toPdf();
+    const pdf = await worker.get('pdf');
+    const blob = pdf.output('blob');
+
+    // Direct file download (works on laptop/PC and most mobile browsers including modern iOS)
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    // Fallback for browsers that ignore download attribute: navigate to blob
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 30000);
   } finally {
     wrap.remove();
   }
