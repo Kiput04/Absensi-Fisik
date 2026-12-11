@@ -153,6 +153,8 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ message: 'Username atau password salah.' });
   }
 
+  await run("UPDATE users SET last_login_at = ? WHERE id = ?", new Date().toISOString(), user.id);
+  user.last_login_at = new Date().toISOString();
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({ user: publicUser(user) });
@@ -277,6 +279,8 @@ router.post('/mobile/login', async (req, res) => {
     return res.status(401).json({ message: 'Username atau password salah.' });
   }
 
+  await run("UPDATE users SET last_login_at = ? WHERE id = ?", new Date().toISOString(), user.id);
+  user.last_login_at = new Date().toISOString();
   const deviceId = normalizeDeviceId(req.get('x-device-id'));
   res.set('Cache-Control', 'no-store');
   res.json(await issueMobileTokens(user, deviceId));
@@ -325,6 +329,8 @@ router.post('/refresh', async (req, res) => {
   }
 
   await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
+  await run("UPDATE users SET last_login_at = ? WHERE id = ?", new Date().toISOString(), user.id);
+  user.last_login_at = new Date().toISOString();
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({ user: publicUser(user) });

@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
     params.push(filterRole);
   }
   const rows = await all(
-    `SELECT u.id, u.username, u.full_name, u.gender, u.role, u.is_superadmin, u.parent_id, u.is_active, u.created_at,
+    `SELECT u.id, u.username, u.full_name, u.gender, u.role, u.is_superadmin, u.parent_id, u.is_active, u.created_at, u.last_login_at,
             p.full_name AS parent_name
      FROM users u LEFT JOIN users p ON p.id = u.parent_id
      ${where}
@@ -41,6 +41,28 @@ router.get('/', async (req, res) => {
     ...params
   );
   res.json({ users: rows });
+});
+
+/** Daftar pengguna yang login hari ini (khusus superadmin). */
+router.get('/logins/today', async (req, res) => {
+  if (!isSuperAdmin(req.user)) {
+    return res.status(403).json({ message: 'Hanya superadmin yang dapat melihat daftar login hari ini.' });
+  }
+  // Awal hari ini WIB (UTC+7) agar sesuai "hari ini" untuk pengguna Indonesia.
+  const now = new Date();
+  const wibOffsetMs = 7 * 60 * 60 * 1000;
+  const wibNow = new Date(now.getTime() + wibOffsetMs);
+  wibNow.setUTCHours(0, 0, 0, 0);
+  const since = new Date(wibNow.getTime() - wibOffsetMs);
+  const rows = await all(
+    `SELECT u.id, u.username, u.full_name, u.role, u.is_superadmin, u.is_active, u.last_login_at,
+            p.full_name AS parent_name
+     FROM users u LEFT JOIN users p ON p.id = u.parent_id
+     WHERE u.last_login_at IS NOT NULL AND u.last_login_at >= ?
+     ORDER BY u.last_login_at DESC, u.full_name`,
+    since.toISOString()
+  );
+  res.json({ users: rows, since: since.toISOString() });
 });
 
 router.post('/', async (req, res) => {

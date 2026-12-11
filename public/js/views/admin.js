@@ -461,10 +461,16 @@ async function renderDetail(container, sessionId, members) {
 }
 
 export async function renderUsers(container, currentUser) {
-  const { users } = await api('/users');
+  const [{ users }, loginTodayData] = await Promise.all([
+    api('/users'),
+    currentUser?.is_superadmin
+      ? api('/users/logins/today').catch(() => ({ users: [], since: null }))
+      : Promise.resolve(null),
+  ]);
   const pembina = users.filter((user) => user.role === 'pembina');
   const canManageAdmins = Boolean(currentUser?.is_superadmin);
   const roleOf = (user) => (user.is_superadmin ? 'superadmin' : user.role);
+  const todayLogins = loginTodayData?.users || [];
 
   container.innerHTML = `
     <div class="page-head"><div><h2>Anggota &amp; Pembina</h2><p class="muted">Kelola akun dan hubungan anggota dengan pembina.</p></div></div>
@@ -524,6 +530,29 @@ export async function renderUsers(container, currentUser) {
         </div>
       </div>
     </div>
+
+    ${canManageAdmins ? `
+    <div class="card" style="margin-top:14px;">
+      <div class="card-head">
+        <div>
+          <h3>Login Hari Ini</h3>
+          <p class="muted">Daftar pengguna yang berhasil login pada hari ini (WIB).</p>
+        </div>
+        <span class="badge badge-hadir">${todayLogins.length} pengguna</span>
+      </div>
+      ${todayLogins.length === 0
+        ? emptyState('Belum ada pengguna yang login hari ini.')
+        : `<div class="table-wrap"><table>
+            <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Waktu login terakhir</th></tr></thead>
+            <tbody>${todayLogins.map((u) => `<tr>
+              <td><strong>${escapeHtml(u.full_name)}</strong></td>
+              <td>${escapeHtml(u.username)}</td>
+              <td><span class="badge badge-${roleOf(u)}">${escapeHtml(roleOf(u))}</span></td>
+              <td>${formatDateTime(u.last_login_at)}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>`}
+    </div>` : ''}
+
     <div id="edit-box"></div>`;
 
   const roleSelect = container.querySelector('#role');
