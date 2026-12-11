@@ -54,6 +54,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .login-card, .scan-card { width: 100%; max-width: 400px; padding: 32px; }
 .login-card .muted { margin-bottom: 24px; }
 .login-logo { font-size: 38px; margin-bottom: 8px; }
+.turnstile-container { margin: 10px 0 4px; min-height: 0; display: flex; justify-content: center; }
+.turnstile-container.hidden { display: none; }
 .auth-switch { text-align: center; margin-top: 16px; font-size: 13px; }
 .auth-switch a { color: var(--primary, #0284c7); font-weight: 600; }
 

@@ -23,6 +23,42 @@ import {
 
 const router = Router();
 
+const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
+const TURNSTILE_SITE_KEY = String(process.env.TURNSTILE_SITE_KEY || '').trim();
+const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const isTurnstileEnabled = () => Boolean(TURNSTILE_SECRET && TURNSTILE_SITE_KEY);
+
+async function verifyTurnstile(token, req) {
+  if (!isTurnstileEnabled()) return { ok: true, skipped: true };
+  if (!token) return { ok: false, message: 'Verifikasi keamanan wajib diselesaikan.' };
+  try {
+    const body = new URLSearchParams({
+      secret: TURNSTILE_SECRET,
+      response: token,
+      remoteip: String(req.ip || ''),
+    });
+    const response = await fetch(TURNSTILE_VERIFY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      return { ok: false, message: 'Verifikasi keamanan gagal. Coba lagi.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Verifikasi keamanan tidak dapat diproses. Coba lagi.' };
+  }
+}
+
+router.get('/login-config', (_req, res) => {
+  res.json({
+    turnstileEnabled: isTurnstileEnabled(),
+    turnstileSiteKey: isTurnstileEnabled() ? TURNSTILE_SITE_KEY : null,
+  });
+});
+
 const REFRESH_DAYS = 90;
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -98,8 +134,14 @@ async function authenticate(username, password, key, req) {
 router.post('/login', async (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const turnstileToken = typeof req.body?.turnstileToken === 'string' ? req.body.turnstileToken.trim() : '';
   if (!username || !password) {
     return res.status(400).json({ message: 'Username dan password wajib diisi.' });
+  }
+
+  const captcha = await verifyTurnstile(turnstileToken, req);
+  if (!captcha.ok) {
+    return res.status(400).json({ message: captcha.message });
   }
 
   const key = `web:${req.ip || '-'}:${username.toLowerCase()}`;

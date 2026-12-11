@@ -37,6 +37,75 @@ const loginScreen = document.getElementById('login-screen');
 const appScreen = document.getElementById('app-screen');
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
+const turnstileContainer = document.getElementById('turnstile-container');
+let turnstileWidgetId = null;
+let turnstileToken = '';
+let turnstileSiteKey = '';
+
+function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (window.__turnstileScriptPromise) return window.__turnstileScriptPromise;
+  window.__turnstileScriptPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-turnstile="1"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.turnstile), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Gagal memuat verifikasi keamanan.')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.dataset.turnstile = '1';
+    script.onload = () => resolve(window.turnstile);
+    script.onerror = () => reject(new Error('Gagal memuat verifikasi keamanan.'));
+    document.head.appendChild(script);
+  });
+  return window.__turnstileScriptPromise;
+}
+
+async function initTurnstile() {
+  if (!turnstileContainer) return;
+  try {
+    const config = await api('/auth/login-config');
+    turnstileSiteKey = config?.turnstileEnabled ? String(config.turnstileSiteKey || '').trim() : '';
+    if (!turnstileSiteKey) {
+      turnstileContainer.classList.add('hidden');
+      turnstileContainer.innerHTML = '';
+      return;
+    }
+    turnstileContainer.classList.remove('hidden');
+    await loadTurnstileScript();
+    if (!window.turnstile) throw new Error('Turnstile tidak tersedia.');
+    if (turnstileWidgetId !== null) {
+      window.turnstile.reset(turnstileWidgetId);
+      return;
+    }
+    turnstileWidgetId = window.turnstile.render(turnstileContainer, {
+      sitekey: turnstileSiteKey,
+      theme: 'light',
+      callback: (token) => { turnstileToken = token || ''; },
+      'expired-callback': () => { turnstileToken = ''; },
+      'error-callback': () => { turnstileToken = ''; },
+    });
+  } catch (err) {
+    console.warn('Turnstile init gagal:', err);
+    // Jika memang diwajibkan server (site key ada), tampilkan pesan agar user tahu harus muat ulang.
+    if (turnstileSiteKey) {
+      turnstileContainer.classList.remove('hidden');
+      turnstileContainer.innerHTML = '<p class="error-text">Verifikasi keamanan gagal dimuat. Muat ulang halaman.</p>';
+    } else {
+      turnstileContainer.classList.add('hidden');
+    }
+  }
+}
+
+function resetTurnstile() {
+  turnstileToken = '';
+  if (window.turnstile && turnstileWidgetId !== null) {
+    try { window.turnstile.reset(turnstileWidgetId); } catch {}
+  }
+}
 
 function showApp(user, key) {
   state.user = user;
@@ -68,6 +137,7 @@ function goToLogin() {
   loginScreen.classList.remove('hidden');
   loginError.classList.add('hidden');
   loginForm.reset();
+  resetTurnstile();
 }
 
 // Coba pulihkan sesi memakai cookie cadangan sebelum memutuskan logout.
@@ -133,32 +203,40 @@ loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   loginError.classList.add('hidden');
   const button = loginForm.querySelector('button[type="submit"]');
+  if (turnstileSiteKey && !turnstileToken) {
+    loginError.textContent = 'Selesaikan verifikasi keamanan dulu.';
+    loginError.classList.remove('hidden');
+    return;
+  }
   button.disabled = true;
-  button.textContent = 'Memeriksa…';
+  button.textContent = 'Memeriksa...';
   try {
     const data = await api('/auth/login', {
       method: 'POST',
       body: {
         username: loginForm.username.value.trim(),
         password: loginForm.password.value,
+        turnstileToken: turnstileToken || undefined,
       },
     });
+    resetTurnstile();
     showApp(data.user);
   } catch (error) {
     loginError.textContent = error.message;
     loginError.classList.remove('hidden');
+    resetTurnstile();
   } finally {
     button.disabled = false;
     button.textContent = 'Masuk';
   }
 });
 
-
 document.getElementById('logout-btn').addEventListener('click', async () => {
   await api('/auth/logout', { method: 'POST' }).catch(() => {});
   goToLogin();
 });
 
+initTurnstile();
 api('/auth/me')
   .then((data) => showApp(data.user))
   .catch(async () => {
