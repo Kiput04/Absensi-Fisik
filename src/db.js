@@ -407,6 +407,7 @@ async function initialize() {
   if (DB_DRIVER === 'postgres') {
     await pool.query(POSTGRES_SCHEMA);
     await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TEXT");
+    await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_ip TEXT");
   } else {
     sqliteDb.exec(SQLITE_SCHEMA);
 
@@ -435,6 +436,9 @@ async function initialize() {
     }
     if (!userColumns.includes('last_login_at')) {
       sqliteDb.exec("ALTER TABLE users ADD COLUMN last_login_at TEXT");
+    }
+    if (!userColumns.includes('last_login_ip')) {
+      sqliteDb.exec("ALTER TABLE users ADD COLUMN last_login_ip TEXT");
     }
     sqliteDb.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;

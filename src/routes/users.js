@@ -55,7 +55,7 @@ router.get('/logins/today', async (req, res) => {
   wibNow.setUTCHours(0, 0, 0, 0);
   const since = new Date(wibNow.getTime() - wibOffsetMs);
   const rows = await all(
-    `SELECT u.id, u.username, u.full_name, u.role, u.is_superadmin, u.is_active, u.last_login_at,
+    `SELECT u.id, u.username, u.full_name, u.role, u.is_superadmin, u.is_active, u.last_login_at, u.last_login_ip,
             p.full_name AS parent_name
      FROM users u LEFT JOIN users p ON p.id = u.parent_id
      WHERE u.last_login_at IS NOT NULL AND u.last_login_at >= ?
