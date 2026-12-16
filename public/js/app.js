@@ -201,22 +201,23 @@ function navigate(key) {
 }
 
 async function getBrowserLocation() {
-  if (!shareLocationInput?.checked) return undefined;
-  if (!('geolocation' in navigator)) return undefined;
+  if (!shareLocationInput?.checked) return { error: 'Anda wajib mencentang izin lokasi untuk masuk.' };
+  if (!('geolocation' in navigator)) return { error: 'Browser tidak mendukung lokasi. Gunakan browser lain untuk masuk.' };
   try {
     const pos = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
         enableHighAccuracy: true,
-        timeout: 8000,
+        timeout: 10000,
         maximumAge: 60000,
       });
     });
     const { latitude, longitude, accuracy } = pos.coords || {};
-    if (typeof latitude !== 'number' || typeof longitude !== 'number') return undefined;
-    return { lat: latitude, lon: longitude, accuracy: typeof accuracy === 'number' ? accuracy : null };
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+      return { error: 'Lokasi tidak terbaca. Izinkan akses lokasi lalu coba lagi.' };
+    }
+    return { value: { lat: latitude, lon: longitude, accuracy: typeof accuracy === 'number' ? accuracy : null } };
   } catch {
-    // user denied / timeout / unavailable -> continue login without GPS
-    return undefined;
+    return { error: 'Izin lokasi ditolak atau gagal dibaca. Aktifkan izin lokasi lalu coba lagi.' };
   }
 }
 
@@ -224,22 +225,33 @@ loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   loginError.classList.add('hidden');
   const button = loginForm.querySelector('button[type="submit"]');
+  if (!shareLocationInput?.checked) {
+    loginError.textContent = 'Anda wajib mencentang izin lokasi untuk masuk.';
+    loginError.classList.remove('hidden');
+    return;
+  }
   if (turnstileSiteKey && !turnstileToken) {
     loginError.textContent = 'Selesaikan verifikasi keamanan dulu.';
     loginError.classList.remove('hidden');
     return;
   }
   button.disabled = true;
-  button.textContent = 'Memeriksa...';
+  button.textContent = 'Memeriksa lokasi...';
   try {
-    const client_location = await getBrowserLocation();
+    const loc = await getBrowserLocation();
+    if (loc?.error) {
+      loginError.textContent = loc.error;
+      loginError.classList.remove('hidden');
+      return;
+    }
+    button.textContent = 'Memeriksa...';
     const data = await api('/auth/login', {
       method: 'POST',
       body: {
         username: loginForm.username.value.trim(),
         password: loginForm.password.value,
         turnstileToken: turnstileToken || undefined,
-        client_location,
+        client_location: loc?.value,
       },
     });
     resetTurnstile();
