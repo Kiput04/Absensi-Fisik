@@ -23,6 +23,31 @@ import {
 
 const router = Router();
 
+async function getLoginLocation(req, ip) {
+  const city = req.get('x-vercel-ip-city') || req.get('cf-ipcity') || '';
+  const region = req.get('x-vercel-ip-country-region') || req.get('cf-region') || req.get('cf-region-code') || '';
+  const country = req.get('x-vercel-ip-country') || req.get('cf-ipcountry') || '';
+  const norm = (v) => { try { return decodeURIComponent(String(v || '').trim()); } catch { return String(v || '').trim(); } };
+  const parts = [city, region, country].map(norm).filter(Boolean);
+  const uniq = [...new Set(parts)];
+  if (uniq.length) return uniq.join(', ').slice(0, 150);
+
+  const cleanIp = String(ip || '').split(',')[0].trim();
+  if (!cleanIp || cleanIp === '-' || cleanIp === '::1' || cleanIp === '127.0.0.1' || cleanIp.startsWith('10.') || cleanIp.startsWith('192.168.') || cleanIp.startsWith('172.')) return null;
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1500);
+    const r = await fetch(`https://ipapi.co/${encodeURIComponent(cleanIp)}/json/`, { signal: ctrl.signal, headers: { 'User-Agent': 'absensi-fisik/1.0' } });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    const p = [...new Set([d.city, d.region, d.country_name].map((v) => String(v || '').trim()).filter(Boolean))];
+    return p.join(', ').slice(0, 150) || null;
+  } catch {
+    return null;
+  }
+}
+
 const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
 const TURNSTILE_SITE_KEY = String(process.env.TURNSTILE_SITE_KEY || '').trim();
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -154,9 +179,11 @@ router.post('/login', async (req, res) => {
   }
 
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  await run("UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?", new Date().toISOString(), loginIp, user.id);
+  const loginLocation = await getLoginLocation(req, loginIp);
+  await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
+  user.last_login_location = loginLocation;
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({ user: publicUser(user) });
@@ -282,9 +309,11 @@ router.post('/mobile/login', async (req, res) => {
   }
 
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  await run("UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?", new Date().toISOString(), loginIp, user.id);
+  const loginLocation = await getLoginLocation(req, loginIp);
+  await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
+  user.last_login_location = loginLocation;
   const deviceId = normalizeDeviceId(req.get('x-device-id'));
   res.set('Cache-Control', 'no-store');
   res.json(await issueMobileTokens(user, deviceId));
@@ -334,9 +363,11 @@ router.post('/refresh', async (req, res) => {
 
   await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  await run("UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?", new Date().toISOString(), loginIp, user.id);
+  const loginLocation = await getLoginLocation(req, loginIp);
+  await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
+  user.last_login_location = loginLocation;
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({ user: publicUser(user) });

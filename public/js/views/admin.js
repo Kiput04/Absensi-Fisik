@@ -543,13 +543,14 @@ export async function renderUsers(container, currentUser) {
       ${todayLogins.length === 0
         ? emptyState('Belum ada pengguna yang login hari ini.')
         : `<div class="table-wrap"><table>
-            <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Waktu login terakhir</th><th>IP Address</th></tr></thead>
+            <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Waktu login terakhir</th><th>IP Address</th><th>Lokasi</th></tr></thead>
             <tbody>${todayLogins.map((u) => `<tr>
               <td><strong>${escapeHtml(u.full_name)}</strong></td>
               <td>${escapeHtml(u.username)}</td>
               <td><span class="badge badge-${roleOf(u)}">${escapeHtml(roleOf(u))}</span></td>
               <td>${formatDateTime(u.last_login_at)}</td>
               <td>${escapeHtml(u.last_login_ip || '-')}</td>
+              <td>${escapeHtml(u.last_login_location || '-')}</td>
             </tr>`).join('')}</tbody>
           </table></div>`}
     </div>` : ''}
