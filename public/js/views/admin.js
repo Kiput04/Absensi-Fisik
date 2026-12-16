@@ -544,14 +544,21 @@ export async function renderUsers(container, currentUser) {
         ? emptyState('Belum ada pengguna yang login hari ini.')
         : `<div class="table-wrap"><table>
             <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Waktu login terakhir</th><th>IP Address</th><th>Lokasi</th></tr></thead>
-            <tbody>${todayLogins.map((u) => `<tr>
+            <tbody>${todayLogins.map((u) => {
+              const loc = String(u.last_login_location || '').trim();
+              const m = loc.match(/\((-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\)/);
+              const locHtml = loc
+                ? `${escapeHtml(loc)}${m ? `<br><a class="muted" href="https://www.google.com/maps?q=${encodeURIComponent(m[1] + ',' + m[2])}" target="_blank" rel="noopener">Lihat peta</a>` : ''}`
+                : '<span class="muted">-</span>';
+              return `<tr>
               <td><strong>${escapeHtml(u.full_name)}</strong></td>
               <td>${escapeHtml(u.username)}</td>
               <td><span class="badge badge-${roleOf(u)}">${escapeHtml(roleOf(u))}</span></td>
               <td>${formatDateTime(u.last_login_at)}</td>
               <td>${escapeHtml(u.last_login_ip || '-')}</td>
-              <td>${escapeHtml(u.last_login_location || '-')}</td>
-            </tr>`).join('')}</tbody>
+              <td>${locHtml}</td>
+            </tr>`;
+            }).join('')}</tbody>
           </table></div>`}
     </div>` : ''}
 

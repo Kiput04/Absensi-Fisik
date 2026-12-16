@@ -24,28 +24,44 @@ import {
 const router = Router();
 
 async function getLoginLocation(req, ip) {
-  const city = req.get('x-vercel-ip-city') || req.get('cf-ipcity') || '';
-  const region = req.get('x-vercel-ip-country-region') || req.get('cf-region') || req.get('cf-region-code') || '';
-  const country = req.get('x-vercel-ip-country') || req.get('cf-ipcountry') || '';
   const norm = (v) => { try { return decodeURIComponent(String(v || '').trim()); } catch { return String(v || '').trim(); } };
-  const parts = [city, region, country].map(norm).filter(Boolean);
-  const uniq = [...new Set(parts)];
-  if (uniq.length) return uniq.join(', ').slice(0, 150);
+  const pick = (...vals) => vals.map(norm).find(Boolean) || '';
 
+  // 1) Geo headers from platform (Vercel/Cloudflare)
+  const city = pick(req.get('x-vercel-ip-city'), req.get('cf-ipcity'));
+  const region = pick(req.get('x-vercel-ip-country-region'), req.get('cf-region'), req.get('cf-region-code'));
+  const country = pick(req.get('x-vercel-ip-country'), req.get('cf-ipcountry'));
+  const lat = pick(req.get('x-vercel-ip-latitude'));
+  const lon = pick(req.get('x-vercel-ip-longitude'));
+  const timezone = pick(req.get('x-vercel-ip-timezone'));
+
+  let place = [...new Set([city, region, country].filter(Boolean))].join(', ');
+  let coord = (lat && lon) ? `${lat},${lon}` : '';
+  let tz = timezone;
+
+  // 2) Fallback / enrich via IP lookup when header info is missing
   const cleanIp = String(ip || '').split(',')[0].trim();
-  if (!cleanIp || cleanIp === '-' || cleanIp === '::1' || cleanIp === '127.0.0.1' || cleanIp.startsWith('10.') || cleanIp.startsWith('192.168.') || cleanIp.startsWith('172.')) return null;
-  try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 1500);
-    const r = await fetch(`https://ipapi.co/${encodeURIComponent(cleanIp)}/json/`, { signal: ctrl.signal, headers: { 'User-Agent': 'absensi-fisik/1.0' } });
-    clearTimeout(t);
-    if (!r.ok) return null;
-    const d = await r.json().catch(() => ({}));
-    const p = [...new Set([d.city, d.region, d.country_name].map((v) => String(v || '').trim()).filter(Boolean))];
-    return p.join(', ').slice(0, 150) || null;
-  } catch {
-    return null;
+  const isPrivate = !cleanIp || cleanIp === '-' || cleanIp === '::1' || cleanIp === '127.0.0.1' || cleanIp.startsWith('10.') || cleanIp.startsWith('192.168.') || cleanIp.startsWith('172.');
+  if (!isPrivate && (!place || !coord)) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1500);
+      const r = await fetch(`https://ipapi.co/${encodeURIComponent(cleanIp)}/json/`, { signal: ctrl.signal, headers: { 'User-Agent': 'absensi-fisik/1.0' } });
+      clearTimeout(t);
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        if (!place) place = [...new Set([d.city, d.region, d.country_name].map((v) => String(v || '').trim()).filter(Boolean))].join(', ');
+        if (!coord && d.latitude && d.longitude) coord = `${d.latitude},${d.longitude}`;
+        if (!tz && d.timezone) tz = String(d.timezone).trim();
+      }
+    } catch {
+      // ignore lookup failure
+    }
   }
+
+  if (!place && !coord) return null;
+  const detail = [place || null, tz ? `TZ ${tz}` : null, coord ? `(${coord})` : null].filter(Boolean).join(' | ');
+  return detail.slice(0, 180) || null;
 }
 
 const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
