@@ -38,6 +38,7 @@ const appScreen = document.getElementById('app-screen');
 const loginForm = document.getElementById('login-form');
 const loginError = document.getElementById('login-error');
 const turnstileContainer = document.getElementById('turnstile-container');
+const shareLocationInput = document.getElementById('share-location');
 let turnstileWidgetId = null;
 let turnstileToken = '';
 let turnstileSiteKey = '';
@@ -199,6 +200,26 @@ function navigate(key) {
     });
 }
 
+async function getBrowserLocation() {
+  if (!shareLocationInput?.checked) return undefined;
+  if (!('geolocation' in navigator)) return undefined;
+  try {
+    const pos = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        timeout: 8000,
+        maximumAge: 60000,
+      });
+    });
+    const { latitude, longitude, accuracy } = pos.coords || {};
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') return undefined;
+    return { lat: latitude, lon: longitude, accuracy: typeof accuracy === 'number' ? accuracy : null };
+  } catch {
+    // user denied / timeout / unavailable -> continue login without GPS
+    return undefined;
+  }
+}
+
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   loginError.classList.add('hidden');
@@ -211,12 +232,14 @@ loginForm.addEventListener('submit', async (event) => {
   button.disabled = true;
   button.textContent = 'Memeriksa...';
   try {
+    const client_location = await getBrowserLocation();
     const data = await api('/auth/login', {
       method: 'POST',
       body: {
         username: loginForm.username.value.trim(),
         password: loginForm.password.value,
         turnstileToken: turnstileToken || undefined,
+        client_location,
       },
     });
     resetTurnstile();

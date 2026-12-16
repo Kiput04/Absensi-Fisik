@@ -56,6 +56,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .login-logo { font-size: 38px; margin-bottom: 8px; }
 .turnstile-container { margin: 10px 0 4px; min-height: 0; display: flex; justify-content: center; }
 .turnstile-container.hidden { display: none; }
+.login-location-opt { margin-top: 10px; align-items: flex-start; font-size: 13px; color: #4b5e66; line-height: 1.35; }
+.login-location-opt input { margin-top: 2px; }
 .auth-switch { text-align: center; margin-top: 16px; font-size: 13px; }
 .auth-switch a { color: var(--primary, #0284c7); font-weight: 600; }
 

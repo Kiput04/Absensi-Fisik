@@ -23,11 +23,58 @@ import {
 
 const router = Router();
 
-async function getLoginLocation(req, ip) {
+function parseClientLocation(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lat = Number(raw.lat);
+  const lon = Number(raw.lon);
+  const accuracy = raw.accuracy === undefined || raw.accuracy === null ? null : Number(raw.accuracy);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100000)) return null;
+  return { lat, lon, accuracy };
+}
+
+async function reverseGeocode(lat, lon) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1800);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1`;
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'absensi-fisik/1.0 (login location)', 'Accept-Language': 'id' },
+    });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    const a = d.address || {};
+    const place = [
+      a.road || a.neighbourhood || a.hamlet || a.village || a.suburb || '',
+      a.city_district || a.municipality || a.town || a.city || a.county || '',
+      a.state || '',
+      a.country || '',
+    ].map((v) => String(v || '').trim()).filter(Boolean);
+    const uniq = [...new Set(place)];
+    return uniq.join(', ').slice(0, 160) || String(d.display_name || '').slice(0, 160) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getLoginLocation(req, ip, clientLocation) {
   const norm = (v) => { try { return decodeURIComponent(String(v || '').trim()); } catch { return String(v || '').trim(); } };
   const pick = (...vals) => vals.map(norm).find(Boolean) || '';
 
-  // 1) Geo headers from platform (Vercel/Cloudflare)
+  // 1) GPS from browser (most specific, only when user allowed)
+  const gps = parseClientLocation(clientLocation);
+  if (gps) {
+    const place = await reverseGeocode(gps.lat, gps.lon);
+    const coord = `${gps.lat.toFixed(6)},${gps.lon.toFixed(6)}`;
+    const acc = gps.accuracy !== null ? ` ±${Math.round(gps.accuracy)}m` : '';
+    const detail = [place || 'Lokasi GPS', `(${coord}${acc})`].filter(Boolean).join(' | ');
+    return detail.slice(0, 200);
+  }
+
+  // 2) Geo headers from platform (Vercel/Cloudflare)
   const city = pick(req.get('x-vercel-ip-city'), req.get('cf-ipcity'));
   const region = pick(req.get('x-vercel-ip-country-region'), req.get('cf-region'), req.get('cf-region-code'));
   const country = pick(req.get('x-vercel-ip-country'), req.get('cf-ipcountry'));
@@ -39,7 +86,7 @@ async function getLoginLocation(req, ip) {
   let coord = (lat && lon) ? `${lat},${lon}` : '';
   let tz = timezone;
 
-  // 2) Fallback / enrich via IP lookup when header info is missing
+  // 3) Fallback / enrich via IP lookup when header info is missing
   const cleanIp = String(ip || '').split(',')[0].trim();
   const isPrivate = !cleanIp || cleanIp === '-' || cleanIp === '::1' || cleanIp === '127.0.0.1' || cleanIp.startsWith('10.') || cleanIp.startsWith('192.168.') || cleanIp.startsWith('172.');
   if (!isPrivate && (!place || !coord)) {
@@ -61,7 +108,7 @@ async function getLoginLocation(req, ip) {
 
   if (!place && !coord) return null;
   const detail = [place || null, tz ? `TZ ${tz}` : null, coord ? `(${coord})` : null].filter(Boolean).join(' | ');
-  return detail.slice(0, 180) || null;
+  return detail.slice(0, 200) || null;
 }
 
 const TURNSTILE_SECRET = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
@@ -195,7 +242,8 @@ router.post('/login', async (req, res) => {
   }
 
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  const loginLocation = await getLoginLocation(req, loginIp);
+  const clientLocation = req.body?.client_location;
+  const loginLocation = await getLoginLocation(req, loginIp, clientLocation);
   await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
@@ -325,7 +373,8 @@ router.post('/mobile/login', async (req, res) => {
   }
 
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  const loginLocation = await getLoginLocation(req, loginIp);
+  const clientLocation = req.body?.client_location;
+  const loginLocation = await getLoginLocation(req, loginIp, clientLocation);
   await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
@@ -379,7 +428,8 @@ router.post('/refresh', async (req, res) => {
 
   await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
   const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  const loginLocation = await getLoginLocation(req, loginIp);
+  const clientLocation = req.body?.client_location;
+  const loginLocation = await getLoginLocation(req, loginIp, clientLocation);
   await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
   user.last_login_at = new Date().toISOString();
   user.last_login_ip = loginIp;
