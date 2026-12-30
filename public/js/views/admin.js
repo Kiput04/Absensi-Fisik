@@ -20,16 +20,21 @@ function today() {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-/** Sapaan sesuai waktu WIB. */
+const REPORT_GREETINGS = ['pagi', 'siang', 'sore', 'petang', 'malam'];
+
+/** Sapaan awal mengikuti waktu WIB; bisa diganti manual di panel laporan. */
 function greetingWib() {
   const hour = Number(
     new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }).format(new Date())
   );
   if (hour >= 4 && hour < 11) return 'pagi';
   if (hour >= 11 && hour < 15) return 'siang';
-  if (hour >= 15 && hour < 18) return 'sore';
+  if (hour >= 15 && hour < 17) return 'sore';
+  if (hour >= 17 && hour < 19) return 'petang';
   return 'malam';
 }
+
+let reportGreeting = greetingWib();
 
 function reportDate(value) {
   const [y, m, d] = String(value || '').split('-').map(Number);
@@ -46,7 +51,7 @@ function shortName(fullName) {
   return String(fullName || '').trim().split(/\s+/)[0].toLowerCase();
 }
 
-export function buildAttendanceReport(session, members, attendanceMap) {
+export function buildAttendanceReport(session, members, attendanceMap, greeting = reportGreeting) {
   const hadir = [];
   const tidakHadir = [];
   for (const member of members) {
@@ -60,7 +65,7 @@ export function buildAttendanceReport(session, members, attendanceMap) {
     }
   }
   return [
-    `Selamat "${greetingWib()}" Pakde, Latihan "${session.title}", *${reportDate(session.session_date)}*`,
+    `Selamat "${greeting}" Pakde, Latihan "${session.title}", *${reportDate(session.session_date)}*`,
     ...hadir.map((name, index) => `${index + 1}. ${name}`),
     '',
     'yang tidak hadir :',
@@ -330,6 +335,11 @@ async function renderDetail(container, sessionId, members) {
             <option value="hadir" ${attendanceFilter === 'hadir' ? 'selected' : ''}>Hanya hadir</option>
             <option value="missing" ${attendanceFilter === 'missing' ? 'selected' : ''}>Belum hadir / tidak hadir</option>
           </select>
+          <select id="report-greeting" class="select-sm" aria-label="Sapaan laporan">
+            ${REPORT_GREETINGS.map(
+              (g) => `<option value="${g}" ${g === reportGreeting ? 'selected' : ''}>${g}</option>`
+            ).join('')}
+          </select>
           <button class="btn btn-sm btn-primary" type="button" id="copy-report-btn">📋 Salin Laporan</button>
         </div>
       </div>
@@ -398,8 +408,12 @@ async function renderDetail(container, sessionId, members) {
     await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
   });
 
+  panel.querySelector('#report-greeting').addEventListener('change', (event) => {
+    reportGreeting = event.target.value;
+  });
+
   panel.querySelector('#copy-report-btn').addEventListener('click', async () => {
-    const report = buildAttendanceReport(session, members, attendanceMap);
+    const report = buildAttendanceReport(session, members, attendanceMap, reportGreeting);
     if (await copyText(report)) {
       showToast('Laporan berhasil disalin. Tinggal tempel ke WhatsApp.');
     } else {
