@@ -226,6 +226,9 @@ router.post('/login', async (req, res) => {
   if (!username || !password) {
     return res.status(400).json({ message: 'Username dan password wajib diisi.' });
   }
+  if (!parseClientLocation(req.body?.client_location)) {
+    return res.status(400).json({ message: 'Izin lokasi perangkat wajib diaktifkan untuk masuk.' });
+  }
 
   const captcha = await verifyTurnstile(turnstileToken, req);
   if (!captcha.ok) {
@@ -362,6 +365,9 @@ router.post('/mobile/login', async (req, res) => {
   if (!username || !password) {
     return res.status(400).json({ message: 'Username dan password wajib diisi.' });
   }
+  if (!parseClientLocation(req.body?.client_location)) {
+    return res.status(400).json({ message: 'Izin lokasi perangkat wajib diaktifkan untuk masuk.' });
+  }
 
   const key = `mobile:${req.ip || '-'}:${username.toLowerCase()}`;
   const { user, rateLimited } = await authenticate(username, password, key, req);
@@ -427,13 +433,7 @@ router.post('/refresh', async (req, res) => {
   }
 
   await run('DELETE FROM refresh_sessions WHERE token_hash = ?', hash);
-  const loginIp = String(req.ip || req.get('x-forwarded-for') || '-').slice(0, 100);
-  const clientLocation = req.body?.client_location;
-  const loginLocation = await getLoginLocation(req, loginIp, clientLocation);
-  await run("UPDATE users SET last_login_at = ?, last_login_ip = ?, last_login_location = ? WHERE id = ?", new Date().toISOString(), loginIp, loginLocation, user.id);
-  user.last_login_at = new Date().toISOString();
-  user.last_login_ip = loginIp;
-  user.last_login_location = loginLocation;
+  // Refresh bukan login baru: jangan timpa waktu/IP/lokasi GPS dari login asli.
   setSessionCookie(res, user);
   await issueRefresh(res, user);
   res.json({ user: publicUser(user) });
