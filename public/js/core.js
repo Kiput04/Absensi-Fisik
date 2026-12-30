@@ -152,17 +152,19 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   const margin = opts.margin ?? 8;
   const html2pdf = await loadHtml2Pdf();
 
-  // Clone into a clean offscreen container so styles/layout are consistent
+  // Clone into a clean container at (0,0) behind the page so html2canvas never crops
+  // the left half (negative offscreen coordinates shift the capture origin).
   const wrap = document.createElement('div');
   wrap.style.position = 'fixed';
-  wrap.style.left = '-10000px';
+  wrap.style.left = '0';
   wrap.style.top = '0';
   // Wide enough so wide tables (evaluasi) are not cropped; html2pdf scales to PDF page width.
   wrap.style.width = orientation === 'landscape' ? '1400px' : '900px';
   wrap.style.background = '#fff';
   wrap.style.padding = '10px';
   wrap.style.boxSizing = 'border-box';
-  wrap.style.zIndex = '-1';
+  wrap.style.zIndex = '-9999';
+  wrap.style.pointerEvents = 'none';
   const clone = element.cloneNode(true);
   clone.querySelectorAll('.no-print').forEach((n) => n.remove());
   clone.style.width = '100%';
@@ -207,8 +209,8 @@ export async function downloadElementPdf(element, filename, opts = {}) {
   // Let layout settle before capture
   await new Promise((r) => setTimeout(r, 100));
 
-  const captureWidth = Math.max(wrap.clientWidth, clone.scrollWidth, clone.offsetWidth, 1100);
-  const captureHeight = Math.max(wrap.scrollHeight, clone.scrollHeight, clone.offsetHeight);
+  const captureWidth = Math.ceil(Math.max(wrap.offsetWidth, clone.scrollWidth, clone.offsetWidth, 100));
+  const captureHeight = Math.ceil(Math.max(wrap.scrollHeight, clone.scrollHeight, clone.offsetHeight, 100));
   // Batasi ukuran canvas agar laporan panjang (banyak anak/sesi) tidak gagal di HP.
   let scale = 2;
   scale = Math.min(scale, 16000 / Math.max(captureWidth, 1), 16000 / Math.max(captureHeight, 1));
@@ -218,7 +220,20 @@ export async function downloadElementPdf(element, filename, opts = {}) {
     margin,
     filename: name,
     image: { type: 'jpeg', quality: 0.95 },
-    html2canvas: { scale, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth, height: captureHeight },
+    html2canvas: {
+      scale,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+      x: 0,
+      y: 0,
+      scrollX: 0,
+      scrollY: 0,
+      windowWidth: captureWidth,
+      windowHeight: captureHeight,
+      width: captureWidth,
+      height: captureHeight,
+    },
     jsPDF: { unit: 'mm', format: 'a4', orientation },
     pagebreak: { mode: ['css', 'legacy'] },
   };
