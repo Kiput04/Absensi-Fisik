@@ -299,7 +299,24 @@ async function renderDetail(container, sessionId, members) {
     return true;
   });
 
+  const reportText = buildAttendanceReport(session, members, attendanceMap, reportGreeting);
+
   panel.innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h3>Rekap Laporan</h3>
+        <div class="btn-row compact">
+          <select id="report-greeting" class="select-sm" aria-label="Sapaan laporan">
+            ${REPORT_GREETINGS.map(
+              (g) => `<option value="${g}" ${g === reportGreeting ? 'selected' : ''}>${g}</option>`
+            ).join('')}
+          </select>
+          <button class="btn btn-sm btn-primary" type="button" id="copy-report-btn">📋 Salin Laporan</button>
+        </div>
+      </div>
+      <pre id="report-preview" class="report-preview">${escapeHtml(reportText)}</pre>
+    </div>
+
     <div class="card">
       <div class="card-head">
         <div><h3>${escapeHtml(session.title)}</h3>
@@ -329,19 +346,11 @@ async function renderDetail(container, sessionId, members) {
     <div class="card">
       <div class="card-head">
         <h3>Kehadiran anggota</h3>
-        <div class="btn-row compact">
-          <select id="attendance-filter" class="select-sm">
-            <option value="all" ${attendanceFilter === 'all' ? 'selected' : ''}>Semua</option>
-            <option value="hadir" ${attendanceFilter === 'hadir' ? 'selected' : ''}>Hanya hadir</option>
-            <option value="missing" ${attendanceFilter === 'missing' ? 'selected' : ''}>Belum hadir / tidak hadir</option>
-          </select>
-          <select id="report-greeting" class="select-sm" aria-label="Sapaan laporan">
-            ${REPORT_GREETINGS.map(
-              (g) => `<option value="${g}" ${g === reportGreeting ? 'selected' : ''}>${g}</option>`
-            ).join('')}
-          </select>
-          <button class="btn btn-sm btn-primary" type="button" id="copy-report-btn">📋 Salin Laporan</button>
-        </div>
+        <select id="attendance-filter" class="select-sm">
+          <option value="all" ${attendanceFilter === 'all' ? 'selected' : ''}>Semua</option>
+          <option value="hadir" ${attendanceFilter === 'hadir' ? 'selected' : ''}>Hanya hadir</option>
+          <option value="missing" ${attendanceFilter === 'missing' ? 'selected' : ''}>Belum hadir / tidak hadir</option>
+        </select>
       </div>
       ${
         filtered.length === 0
@@ -410,10 +419,12 @@ async function renderDetail(container, sessionId, members) {
 
   panel.querySelector('#report-greeting').addEventListener('change', (event) => {
     reportGreeting = event.target.value;
+    const preview = panel.querySelector('#report-preview');
+    if (preview) preview.textContent = buildAttendanceReport(session, members, attendanceMap, reportGreeting);
   });
 
   panel.querySelector('#copy-report-btn').addEventListener('click', async () => {
-    const report = buildAttendanceReport(session, members, attendanceMap, reportGreeting);
+    const report = panel.querySelector('#report-preview').textContent;
     if (await copyText(report)) {
       showToast('Laporan berhasil disalin. Tinggal tempel ke WhatsApp.');
     } else {
