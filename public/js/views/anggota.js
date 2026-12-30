@@ -284,8 +284,8 @@ export async function renderRiwayat(container) {
           <form id="excuse-form">
             <label for="excuse-status">Jenis keterangan</label>
             <select id="excuse-status" name="status"><option value="izin">Izin</option><option value="sakit">Sakit</option></select>
-            <label for="excuse-note">Alasan</label>
-            <textarea id="excuse-note" name="note" rows="3" maxlength="500" placeholder="Contoh: demam, acara keluarga"></textarea>
+            <label for="excuse-note">Keterangan (wajib)</label>
+            <textarea id="excuse-note" name="note" rows="3" maxlength="500" required placeholder="Contoh: demam, acara keluarga"></textarea>
             <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Kirim Keterangan</button>
               <button class="btn btn-ghost btn-sm" type="button" id="cancel-excuse">Batal</button></div>
           </form>
@@ -296,10 +296,16 @@ export async function renderRiwayat(container) {
       box.querySelector('#excuse-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = event.target;
+        const note = form.note.value.trim();
+        if (!note) {
+          showToast('Keterangan wajib diisi untuk izin atau sakit.', 'error');
+          form.note.focus();
+          return;
+        }
         try {
           const data = await api(`/sessions/${session.id}/excuse`, {
             method: 'POST',
-            body: { status: form.status.value, note: form.note.value },
+            body: { status: form.status.value, note },
           });
           showToast(data.message);
           renderRiwayat(container);

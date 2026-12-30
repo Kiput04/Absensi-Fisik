@@ -272,7 +272,9 @@ async function renderDetail(container, sessionId, members) {
                     )}</small></td>
                     <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="muted">Ditolak admin</small>' : ''}</td>
                     <td>${row ? formatDateTime(row.recorded_at) : '-'}</td>
-                    <td>${row?.note ? escapeHtml(row.note) : '-'}</td>
+                    <td><input type="text" class="input-sm" data-note="${member.id}" value="${escapeHtml(
+                      row?.note || ''
+                    )}" maxlength="500" placeholder="Wajib untuk izin/sakit" /></td>
                     <td>
                       <div class="btn-row compact">
                         <select class="select-sm" data-status="${member.id}">
@@ -324,10 +326,17 @@ async function renderDetail(container, sessionId, members) {
     button.addEventListener('click', async () => {
       const memberId = button.dataset.save;
       const status = panel.querySelector(`[data-status="${memberId}"]`).value;
+      const noteInput = panel.querySelector(`[data-note="${memberId}"]`);
+      const note = noteInput.value.trim();
+      if (['izin', 'sakit'].includes(status) && !note) {
+        showToast('Keterangan wajib diisi untuk status izin/sakit.', 'error');
+        noteInput.focus();
+        return;
+      }
       try {
         const data = await api(`/sessions/${sessionId}/manual`, {
           method: 'POST',
-          body: { member_id: Number(memberId), status },
+          body: { member_id: Number(memberId), status, note },
         });
         showToast(data.message);
         await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));

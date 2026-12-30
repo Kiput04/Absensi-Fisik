@@ -250,6 +250,7 @@ router.post('/:id/excuse', requireRole('anggota'), async (req, res) => {
   if (existing?.status === 'hadir') return res.status(400).json({ message: 'Anda sudah tercatat hadir pada sesi ini.' });
 
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) || null : null;
+  if (!note) return res.status(400).json({ message: 'Keterangan wajib diisi untuk izin atau sakit.' });
 
   await run(
     `INSERT INTO attendance (session_id, member_id, status, source, note, recorded_by)
@@ -282,9 +283,11 @@ router.post('/:id/manual', requireRole('admin'), async (req, res) => {
   const member = await one("SELECT id FROM users WHERE id = ? AND role = 'anggota' AND is_active = 1", memberId);
   if (!member) return res.status(404).json({ message: 'Anggota tidak ditemukan.' });
 
-  const existing = await one('SELECT note FROM attendance WHERE session_id = ? AND member_id = ?', session.id, memberId);
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
-  const finalNote = note || (status !== 'hadir' ? existing?.note || null : null);
+  if (['izin', 'sakit'].includes(status) && !note) {
+    return res.status(400).json({ message: 'Keterangan wajib diisi untuk izin atau sakit.' });
+  }
+  const finalNote = ['izin', 'sakit'].includes(status) ? note : null;
 
   await run(
     `INSERT INTO attendance (session_id, member_id, status, source, note, recorded_by)

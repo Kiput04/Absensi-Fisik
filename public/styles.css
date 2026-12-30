@@ -163,6 +163,7 @@ textarea { resize: vertical; }
 .checkbox { display: flex; align-items: center; gap: 8px; }
 .checkbox input { width: auto; }
 .select-sm { width: auto; min-width: 110px; padding: 6px 8px; font-size: 12px; }
+.input-sm { width: 100%; min-width: 150px; padding: 6px 8px; font-size: 12px; }
 
 .btn {
   display: inline-flex;
