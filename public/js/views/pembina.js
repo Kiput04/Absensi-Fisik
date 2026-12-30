@@ -242,27 +242,29 @@ export async function renderRekapBulanan(container, user) {
             </table>
           </div>
 
-          <h3 style="margin-top:18px;">Rincian per anak</h3>
-          ${rows.map((r) => `
-            <div style="margin-top:12px;">
-              <h4 style="margin:0 0 8px;">${escapeHtml(r.child.full_name)} <small class="muted">(Hadir ${r.recap.hadir} / ${r.total} sesi • ${r.percentage}%)</small></h4>
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Tanggal</th><th>Sesi</th><th>Status</th><th>Catatan</th></tr></thead>
-                  <tbody>
-                    ${r.total === 0
-                      ? '<tr><td colspan="4" class="muted">Belum ada sesi selesai pada bulan ini.</td></tr>'
-                      : r.history.map((row) => `
-                        <tr>
-                          <td>${formatDate(row.session_date)} ${formatTime(row.start_time)}</td>
-                          <td><strong>${escapeHtml(row.title)}</strong></td>
-                          <td>${statusBadge(row.status)}</td>
-                          <td>${row.note ? escapeHtml(row.note) : '-'}</td>
-                        </tr>`).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>`).join('')}
+          <div class="no-print">
+            <h3 style="margin-top:18px;">Rincian per anak</h3>
+            ${rows.map((r) => `
+              <div style="margin-top:12px;">
+                <h4 style="margin:0 0 8px;">${escapeHtml(r.child.full_name)} <small class="muted">(Hadir ${r.recap.hadir} / ${r.total} sesi • ${r.percentage}%)</small></h4>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Tanggal</th><th>Sesi</th><th>Status</th><th>Catatan</th></tr></thead>
+                    <tbody>
+                      ${r.total === 0
+                        ? '<tr><td colspan="4" class="muted">Belum ada sesi selesai pada bulan ini.</td></tr>'
+                        : r.history.map((row) => `
+                          <tr>
+                            <td>${formatDate(row.session_date)} ${formatTime(row.start_time)}</td>
+                            <td><strong>${escapeHtml(row.title)}</strong></td>
+                            <td>${statusBadge(row.status)}</td>
+                            <td>${row.note ? escapeHtml(row.note) : '-'}</td>
+                          </tr>`).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>`).join('')}
+          </div>
         </div>`;
     } catch (error) {
       panel.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message || 'Gagal memuat rekap.')}</p></div>`;
