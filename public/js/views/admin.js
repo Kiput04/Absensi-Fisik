@@ -65,7 +65,7 @@ export function buildAttendanceReport(session, members, attendanceMap, greeting 
     }
   }
   return [
-    `Selamat "${greeting}" Pakde, Latihan "${session.title}", *${reportDate(session.session_date)}*`,
+    `Selamat ${greeting} Pakde, Latihan ${session.title}, ${reportDate(session.session_date)}`,
     ...hadir.map((name, index) => `${index + 1}. ${name}`),
     '',
     'yang tidak hadir :',
