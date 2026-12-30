@@ -20,6 +20,79 @@ function today() {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
+/** Sapaan sesuai waktu WIB. */
+function greetingWib() {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }).format(new Date())
+  );
+  if (hour >= 4 && hour < 11) return 'pagi';
+  if (hour >= 11 && hour < 15) return 'siang';
+  if (hour >= 15 && hour < 18) return 'sore';
+  return 'malam';
+}
+
+function reportDate(value) {
+  const [y, m, d] = String(value || '').split('-').map(Number);
+  if (!y || !m || !d) return String(value || '-');
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function shortName(fullName) {
+  return String(fullName || '').trim().split(/\s+/)[0].toLowerCase();
+}
+
+export function buildAttendanceReport(session, members, attendanceMap) {
+  const hadir = [];
+  const tidakHadir = [];
+  for (const member of members) {
+    const row = attendanceMap.get(member.id);
+    const name = shortName(member.full_name);
+    if (row?.status === 'hadir') {
+      hadir.push(name);
+    } else {
+      const note = String(row?.note || '').trim() || 'tanpa keterangan';
+      tidakHadir.push(`${name} - ${note}`);
+    }
+  }
+  return [
+    `Selamat "${greetingWib()}" Pakde, Latihan "${session.title}", *${reportDate(session.session_date)}*`,
+    ...hadir.map((name, index) => `${index + 1}. ${name}`),
+    '',
+    'yang tidak hadir :',
+    ...tidakHadir.map((line, index) => `${index + 1}. ${line}`),
+  ].join('\n');
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback ke execCommand bila clipboard API ditolak browser.
+    }
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
 export async function renderDashboard(container, currentUser) {
   const [{ sessions }, { users }] = await Promise.all([api('/sessions'), api('/users')]);
   const members = users.filter((user) => user.role === 'anggota' && user.is_active);
@@ -89,7 +162,7 @@ export async function renderSessions(container) {
   }
 
   container.innerHTML = `
-    <div class="page-head"><div><h2>Sesi Latihan</h2><p class="muted">Buat sesi, kelola QR absen, dan unggah bukti latihan.</p></div></div>
+    <div class="page-head"><div><h2>Sesi Latihan</h2><p class="muted">Buat sesi, kelola QR absen, dan salin laporan kehadiran.</p></div></div>
     <div class="two-col">
       <div class="col-left">
         <div class="card">
@@ -251,11 +324,14 @@ async function renderDetail(container, sessionId, members) {
     <div class="card">
       <div class="card-head">
         <h3>Kehadiran anggota</h3>
-        <select id="attendance-filter" class="select-sm">
-          <option value="all" ${attendanceFilter === 'all' ? 'selected' : ''}>Semua</option>
-          <option value="hadir" ${attendanceFilter === 'hadir' ? 'selected' : ''}>Hanya hadir</option>
-          <option value="missing" ${attendanceFilter === 'missing' ? 'selected' : ''}>Belum hadir / tidak hadir</option>
-        </select>
+        <div class="btn-row compact">
+          <select id="attendance-filter" class="select-sm">
+            <option value="all" ${attendanceFilter === 'all' ? 'selected' : ''}>Semua</option>
+            <option value="hadir" ${attendanceFilter === 'hadir' ? 'selected' : ''}>Hanya hadir</option>
+            <option value="missing" ${attendanceFilter === 'missing' ? 'selected' : ''}>Belum hadir / tidak hadir</option>
+          </select>
+          <button class="btn btn-sm btn-primary" type="button" id="copy-report-btn">📋 Salin Laporan</button>
+        </div>
       </div>
       ${
         filtered.length === 0
@@ -320,6 +396,15 @@ async function renderDetail(container, sessionId, members) {
   panel.querySelector('#attendance-filter').addEventListener('change', async (event) => {
     attendanceFilter = event.target.value;
     await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
+  });
+
+  panel.querySelector('#copy-report-btn').addEventListener('click', async () => {
+    const report = buildAttendanceReport(session, members, attendanceMap);
+    if (await copyText(report)) {
+      showToast('Laporan berhasil disalin. Tinggal tempel ke WhatsApp.');
+    } else {
+      window.prompt('Salin laporan di bawah ini:', report);
+    }
   });
 
   panel.querySelectorAll('[data-save]').forEach((button) => {
