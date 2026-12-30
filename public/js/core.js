@@ -209,11 +209,16 @@ export async function downloadElementPdf(element, filename, opts = {}) {
 
   const captureWidth = Math.max(wrap.clientWidth, clone.scrollWidth, clone.offsetWidth, 1100);
   const captureHeight = Math.max(wrap.scrollHeight, clone.scrollHeight, clone.offsetHeight);
+  // Batasi ukuran canvas agar laporan panjang (banyak anak/sesi) tidak gagal di HP.
+  let scale = 2;
+  scale = Math.min(scale, 16000 / Math.max(captureWidth, 1), 16000 / Math.max(captureHeight, 1));
+  scale = Math.min(scale, Math.sqrt(14000000 / Math.max(captureWidth * captureHeight, 1)));
+  scale = Math.max(0.5, Number(scale.toFixed(2)));
   const opt = {
     margin,
     filename: name,
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth, height: captureHeight },
+    image: { type: 'jpeg', quality: 0.95 },
+    html2canvas: { scale, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0, windowWidth: captureWidth, width: captureWidth, height: captureHeight },
     jsPDF: { unit: 'mm', format: 'a4', orientation },
     pagebreak: { mode: ['css', 'legacy'] },
   };
@@ -222,17 +227,23 @@ export async function downloadElementPdf(element, filename, opts = {}) {
     const worker = html2pdf().set(opt).from(clone).toPdf();
     const pdf = await worker.get('pdf');
     const blob = pdf.output('blob');
-    const file = new File([blob], name, { type: 'application/pdf' });
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
     // Mobile: native share/save sheet (best for HP, avoids "open new tab only")
-    if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (isMobile && typeof File === 'function' && navigator.share && navigator.canShare) {
       try {
-        await navigator.share({ files: [file], title: name });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return; // user cancelled
-        // fall through to download
+        const file = new File([blob], name, { type: 'application/pdf' });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: name });
+            return true;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return false; // user cancelled
+            // share gagal -> lanjut download langsung
+          }
+        }
+      } catch {
+        // File/canShare tidak didukung -> lanjut download langsung
       }
     }
 
@@ -247,6 +258,7 @@ export async function downloadElementPdf(element, filename, opts = {}) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return true;
   } finally {
     wrap.remove();
   }

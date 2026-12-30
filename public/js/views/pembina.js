@@ -171,9 +171,10 @@ export async function renderRekapBulanan(container, user) {
         <p class="muted">Laporan kehadiran semua anak per bulan. Bisa disimpan sebagai PDF.</p>
       </div>
       <div class="page-actions no-print">
-        <button class="btn btn-primary btn-sm" id="print-rekap" type="button">Simpan PDF</button>
+        <button class="btn btn-primary btn-sm" id="print-rekap" type="button" disabled>Memuat...</button>
       </div>
     </div>
+    <p id="rekap-pdf-error" class="error-text hidden" style="margin:8px 0;"></p>
     <div class="card no-print">
       <div class="form-row">
         <div>
@@ -186,6 +187,10 @@ export async function renderRekapBulanan(container, user) {
 
   async function renderPanel() {
     const panel = container.querySelector('#rekap-panel');
+    const loadBtn = container.querySelector('#print-rekap');
+    const errBox = container.querySelector('#rekap-pdf-error');
+    if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+    if (loadBtn) { loadBtn.disabled = true; loadBtn.textContent = 'Memuat...'; }
     panel.innerHTML = '<div class="card"><p class="muted">Memuat rekap...</p></div>';
     try {
       const rows = await Promise.all(children.map(async (child) => {
@@ -265,6 +270,9 @@ export async function renderRekapBulanan(container, user) {
         </div>`;
     } catch (error) {
       panel.innerHTML = `<div class="card"><p class="error-text">${escapeHtml(error.message || 'Gagal memuat rekap.')}</p></div>`;
+    } finally {
+      const readyBtn = container.querySelector('#print-rekap');
+      if (readyBtn) { readyBtn.disabled = false; readyBtn.textContent = 'Simpan PDF'; }
     }
   }
 
@@ -274,18 +282,24 @@ export async function renderRekapBulanan(container, user) {
   });
   container.querySelector('#print-rekap').addEventListener('click', async () => {
     const reportEl = container.querySelector('.print-area');
-    if (!reportEl) return;
+    const errBox = container.querySelector('#rekap-pdf-error');
+    if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+    if (!reportEl) {
+      showToast('Tunggu rekap selesai dimuat dulu.', 'error');
+      return;
+    }
     const btn = container.querySelector('#print-rekap');
-    const prev = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan PDF...'; }
     try {
-      await downloadElementPdf(reportEl, `Rekap-Kehadiran-${activeMonth}`, { orientation: 'portrait', margin: 8 });
-      showToast('PDF berhasil diunduh.');
+      const ok = await downloadElementPdf(reportEl, `Rekap-Kehadiran-${activeMonth}`, { orientation: 'portrait', margin: 8 });
+      showToast(ok === false ? 'Pengunduhan PDF dibatalkan.' : 'PDF berhasil diunduh.', ok === false ? 'error' : 'success');
     } catch (err) {
       console.error(err);
-      showToast(err.message || 'Gagal mengunduh PDF.', 'error');
+      const msg = err?.message || 'Gagal mengunduh PDF.';
+      showToast(msg, 'error');
+      if (errBox) { errBox.textContent = `Gagal membuat PDF: ${msg}`; errBox.classList.remove('hidden'); }
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = prev || 'Simpan PDF'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Simpan PDF'; }
     }
   });
 

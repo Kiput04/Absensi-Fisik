@@ -356,8 +356,8 @@ export async function renderEvaluations(container, currentUser) {
     const prev = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'Menyiapkan PDF...'; }
     try {
-      await downloadElementPdf(reportEl, `Evaluasi-Samapta-${selectedDate}`, { orientation: 'landscape', margin: 6 });
-      showToast('PDF berhasil diunduh.');
+      const ok = await downloadElementPdf(reportEl, `Evaluasi-Samapta-${selectedDate}`, { orientation: 'landscape', margin: 6 });
+      showToast(ok === false ? 'Pengunduhan PDF dibatalkan.' : 'PDF berhasil diunduh.', ok === false ? 'error' : 'success');
     } catch (err) {
       console.error(err);
       showToast(err.message || 'Gagal mengunduh PDF.', 'error');
