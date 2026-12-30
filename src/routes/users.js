@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { all, one, run, insertedId, withTransaction, isAdmin, isSuperAdmin } from '../db.js';
 import { hashPassword } from '../security.js';
-import { requireRole, removeUpload } from '../middleware.js';
+import { requireRole } from '../middleware.js';
 import { revokeAllMobileTokens } from '../mobile-auth.js';
 
 const router = Router();
@@ -258,24 +258,16 @@ router.delete('/:id', async (req, res) => {
     return res.status(400).json({ message: 'Minimal harus ada satu superadmin aktif.' });
   }
 
-  const files = new Set();
-  for (const row of await all('SELECT proof_path FROM attendance WHERE member_id = ? AND proof_path IS NOT NULL', id)) {
-    files.add(row.proof_path);
-  }
-  for (const row of await all('SELECT file_path FROM training_proofs WHERE uploaded_by = ?', id)) {
-    files.add(row.file_path);
-  }
-
   await withTransaction(async () => {
     // Lepaskan referensi sebelum menghapus agar foreign key tidak menghalangi.
     await run('UPDATE sessions SET created_by = ? WHERE created_by = ?', req.user.id, id);
     await run('UPDATE attendance SET recorded_by = ? WHERE recorded_by = ?', req.user.id, id);
     await run('UPDATE attendance SET declined_by = ? WHERE declined_by = ?', req.user.id, id);
+    // Kompatibilitas dengan tabel foto lama yang masih ada di database produksi.
     await run('UPDATE training_proofs SET uploaded_by = ? WHERE uploaded_by = ?', req.user.id, id);
     await run('DELETE FROM users WHERE id = ?', id);
   });
 
-  for (const file of files) await removeUpload(file);
   res.json({ message: `Akun ${user.full_name} beserta datanya berhasil dihapus.` });
 });
 

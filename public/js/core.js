@@ -1,16 +1,12 @@
 /** Pembantu umum untuk semua tampilan aplikasi. */
 
 export async function api(path, options = {}) {
-  const { method = 'GET', body, form = false, headers = {} } = options;
+  const { method = 'GET', body, headers = {} } = options;
   const init = { method, credentials: 'same-origin', headers: { ...headers } };
 
   if (body !== undefined) {
-    if (form) {
-      init.body = body;
-    } else {
-      init.headers['Content-Type'] = 'application/json';
-      init.body = JSON.stringify(body);
-    }
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
   }
 
   const response = await fetch(`/api${path}`, init);
@@ -79,12 +75,6 @@ export function statusBadge(status) {
   const key = status || '-';
   const className = key === '-' ? 'none' : key;
   return `<span class="badge badge-${escapeHtml(className)}">${escapeHtml(STATUS_LABEL[key] || key)}</span>`;
-}
-
-export function formatFileSize(bytes) {
-  const size = Number(bytes) || 0;
-  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.round(size / 1024)} KB`;
 }
 
 export function showToast(message, type = 'success') {

@@ -13,7 +13,7 @@ export const ROOT = process.env.VERCEL ? process.cwd() : path.resolve(here, '..'
 export const PUBLIC_DIR = path.join(ROOT, 'public');
 
 // Vercel hanya mengizinkan tulis ke /tmp. Folder proyek (tempat kode
-// disimpan) bersifat read-only, jadi database & foto dipindahkan ke /tmp
+// disimpan) bersifat read-only, jadi database SQLite dipindahkan ke /tmp
 // saat aplikasi berjalan sebagai serverless function.
 const isServerless = Boolean(process.env.VERCEL);
 const runtimeRoot = isServerless ? path.join(os.tmpdir(), 'absensi-fisik') : ROOT;
@@ -21,7 +21,6 @@ const runtimeDir = (envName, fallback) =>
   process.env[envName] ? path.resolve(process.env[envName]) : path.join(runtimeRoot, fallback);
 
 export const DATA_DIR = runtimeDir('ABSENSI_DATA_DIR', 'data');
-export const UPLOAD_DIR = runtimeDir('ABSENSI_UPLOAD_DIR', 'uploads');
 
 const portValue = Number(process.env.PORT || 3000);
 export const PORT = Number.isInteger(portValue) && portValue > 0 && portValue <= 65535 ? portValue : 3000;
@@ -42,13 +41,9 @@ if (publicOrigin) {
 }
 export const PUBLIC_ORIGIN = publicOrigin;
 export const DB_PATH = path.join(DATA_DIR, 'absensi.db');
-export const MAX_PHOTO_SIZE = 3 * 1024 * 1024; // 3 MB per foto
-export const MAX_PHOTOS_PER_UPLOAD = 10;
 export const SESSION_DAYS = 30;
 
-for (const dir of [DATA_DIR, UPLOAD_DIR]) {
-  fs.mkdirSync(dir, { recursive: true });
-}
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // Kunci rahasia untuk menandatangani cookie sesi. Disimpan agar login tidak
 // ter-logout saat server direstart. Bisa ditimpa lewat environment variable.

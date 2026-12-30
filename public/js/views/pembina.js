@@ -1,4 +1,4 @@
-import { api, downloadElementPdf, escapeHtml, formatDate, formatTime, formatFileSize, showToast, statusBadge, emptyState } from '../core.js';
+import { api, downloadElementPdf, escapeHtml, formatDate, formatTime, showToast, statusBadge, emptyState } from '../core.js';
 
 async function loadChildren() {
   const { users } = await api('/auth/users');
@@ -115,7 +115,7 @@ export async function renderAnak(container) {
       <div class="card">
         <h3>Status per sesi</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>Sesi</th><th>Tanggal</th><th>Status</th><th>Alasan / Bukti</th></tr></thead>
+          <thead><tr><th>Sesi</th><th>Tanggal</th><th>Status</th><th>Alasan</th></tr></thead>
           <tbody>${sessions
             .map((session) => {
               const row = session.attendance?.find((attendance) => attendance.member_id === childId);
@@ -124,11 +124,7 @@ export async function renderAnak(container) {
                 <td><strong>${escapeHtml(session.title)}</strong><br><small>${session.status === 'closed' ? 'Selesai' : 'Berlangsung'}</small></td>
                 <td>${formatDate(session.session_date)} ${formatTime(session.start_time)}</td>
                 <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="error-text">Ditolak admin</small>' : ''}</td>
-                <td>${row?.note ? escapeHtml(row.note) : '-'}${
-                  row?.proof_path
-                    ? `<br><a class="link" target="_blank" rel="noopener" href="/api/proofs/files/excuse/${row.id}">Lihat foto bukti</a>`
-                    : ''
-                }</td>
+                <td>${row?.note ? escapeHtml(row.note) : '-'}</td>
               </tr>`;
             })
             .join('')}</tbody>
@@ -304,37 +300,4 @@ export async function renderRekapBulanan(container, user) {
   });
 
   renderPanel();
-}
-
-export async function renderGaleri(container, user) {
-  const { sessions } = await api('/sessions');
-  const details = await Promise.all(sessions.map((session) => api(`/sessions/${session.id}`)));
-  const withPhotos = details.filter((item) => item.session.proofs.length > 0);
-
-  container.innerHTML = `
-    <div class="page-head"><div><h2>Foto Bukti Latihan</h2>
-      <p class="muted">Foto yang ditujukan kepada ${escapeHtml(user?.full_name || 'Anda')}. Foto pembina lain tidak ditampilkan.</p>
-    </div></div>
-    ${
-      withPhotos.length === 0
-        ? `<div class="card">${emptyState('Belum ada foto bukti latihan yang ditujukan kepada Anda.')}</div>`
-        : withPhotos
-            .map(
-              ({ session }) => `
-              <div class="card">
-                <div class="card-head"><h3>${escapeHtml(session.title)}</h3><span class="muted">${formatDate(
-                  session.session_date
-                )}</span></div>
-                <div class="gallery">${session.proofs
-                  .map(
-                    (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
-                      <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
-                      <small>${formatFileSize(proof.file_size)}</small>
-                    </a>`
-                  )
-                  .join('')}</div>
-              </div>`
-            )
-            .join('')
-    }`;
 }

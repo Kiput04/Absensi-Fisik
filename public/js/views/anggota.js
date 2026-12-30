@@ -3,7 +3,6 @@ import {
   escapeHtml,
   formatDate,
   formatTime,
-  formatFileSize,
   statusBadge,
   showToast,
   emptyState,
@@ -255,7 +254,7 @@ export async function renderRiwayat(container) {
     <div class="page-head"><div><h2>Riwayat Absen</h2><p class="muted">Hadir: ${summary.hadir} • Izin: ${summary.izin} • Sakit: ${summary.sakit} • Alfa: ${summary.alfa} • <strong>${summary.percentage}%</strong></p></div></div>
     <div class="card">
       <div class="table-wrap"><table>
-        <thead><tr><th>Sesi</th><th>Tanggal</th><th>Status</th><th>Keterangan / Bukti</th><th>Aksi</th></tr></thead>
+        <thead><tr><th>Sesi</th><th>Tanggal</th><th>Status</th><th>Keterangan</th><th>Aksi</th></tr></thead>
         <tbody>${sessions
           .map((session) => {
             const row = session.attendance?.[0];
@@ -265,11 +264,7 @@ export async function renderRiwayat(container) {
               <td><strong>${escapeHtml(session.title)}</strong><br><small>${session.status === 'closed' ? 'Selesai' : 'Berlangsung'}</small></td>
               <td>${formatDate(session.session_date)} ${formatTime(session.start_time)}</td>
               <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="error-text">Ditolak admin</small>' : ''}</td>
-              <td>${row?.note ? escapeHtml(row.note) : '-'}${
-                row?.proof_path
-                  ? `<br><a class="link" target="_blank" rel="noopener" href="/api/proofs/files/excuse/${row.id}">Lihat foto bukti</a>`
-                  : ''
-              }</td>
+              <td>${row?.note ? escapeHtml(row.note) : '-'}</td>
               <td>${canExcuse ? `<button class="btn btn-sm" data-excuse="${session.id}">Ajukan Izin/Sakit</button>` : '-'}</td>
             </tr>`;
           })
@@ -291,8 +286,6 @@ export async function renderRiwayat(container) {
             <select id="excuse-status" name="status"><option value="izin">Izin</option><option value="sakit">Sakit</option></select>
             <label for="excuse-note">Alasan</label>
             <textarea id="excuse-note" name="note" rows="3" maxlength="500" placeholder="Contoh: demam, acara keluarga"></textarea>
-            <label for="excuse-proof">Foto bukti (opsional, maks. 3 MB)</label>
-            <input id="excuse-proof" name="proof" type="file" accept="image/*" />
             <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Kirim Keterangan</button>
               <button class="btn btn-ghost btn-sm" type="button" id="cancel-excuse">Batal</button></div>
           </form>
@@ -302,12 +295,11 @@ export async function renderRiwayat(container) {
       box.querySelector('#cancel-excuse').addEventListener('click', () => (box.innerHTML = ''));
       box.querySelector('#excuse-form').addEventListener('submit', async (event) => {
         event.preventDefault();
-        const formData = new FormData(event.target);
+        const form = event.target;
         try {
           const data = await api(`/sessions/${session.id}/excuse`, {
             method: 'POST',
-            body: formData,
-            form: true,
+            body: { status: form.status.value, note: form.note.value },
           });
           showToast(data.message);
           renderRiwayat(container);
@@ -317,33 +309,4 @@ export async function renderRiwayat(container) {
       });
     });
   });
-}
-
-export async function renderGaleri(container) {
-  const { sessions } = await api('/sessions');
-  const details = await Promise.all(sessions.map((session) => api(`/sessions/${session.id}`)));
-  const withPhotos = details.filter((item) => item.session.proofs.length > 0);
-
-  container.innerHTML = `
-    <div class="page-head"><div><h2>Foto Bukti Latihan</h2><p class="muted">Foto yang diunggah admin untuk sesi yang Anda ikuti.</p></div></div>
-    ${
-      withPhotos.length === 0
-        ? `<div class="card">${emptyState('Belum ada foto bukti latihan yang dapat Anda lihat.')}</div>`
-        : withPhotos
-            .map(
-              ({ session }) => `
-              <div class="card">
-                <div class="card-head"><h3>${escapeHtml(session.title)}</h3><span class="muted">${formatDate(session.session_date)}</span></div>
-                <div class="gallery">${session.proofs
-                  .map(
-                    (proof) => `<a class="gallery-item" href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
-                      <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan ${escapeHtml(session.title)}" />
-                      <small>${formatFileSize(proof.file_size)}</small>
-                    </a>`
-                  )
-                  .join('')}</div>
-              </div>`
-            )
-            .join('')
-    }`;
 }

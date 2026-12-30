@@ -1,18 +1,10 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import path from 'node:path';
 import QRCode from 'qrcode';
-import { all, one, run, insertedId, withTransaction, isAdmin } from '../db.js';
-import {
-  requireAuth,
-  requireRole,
-  uploadExcusePhoto,
-  handleUploadError,
-  saveUpload,
-  removeUpload,
-} from '../middleware.js';
-import { getSession, visibleSessions, visibleAttendance, visibleTrainingProofs } from '../helpers.js';
+import { one, run, insertedId, withTransaction, isAdmin } from '../db.js';
+import { requireAuth, requireRole } from '../middleware.js';
+import { getSession, visibleSessions, visibleAttendance } from '../helpers.js';
 import { PORT, PUBLIC_ORIGIN } from '../config.js';
 
 const router = Router();
@@ -112,14 +104,13 @@ router.get('/resolve', requireRole('anggota'), async (req, res) => {
   res.json({ session });
 });
 
-/** Detail sesi: data sesi, daftar absensi sesuai hak akses, dan foto bukti latihan. */
+/** Detail sesi: data sesi dan daftar absensi sesuai hak akses. */
 router.get('/:id', requireAuth, async (req, res) => {
   const session = await getSession(Number(req.params.id), res);
   if (!session) return;
 
   const result = await withCounts(session);
   result.attendance = await visibleAttendance(session.id, req.user);
-  result.proofs = await visibleTrainingProofs(session.id, req.user);
   res.json({ session: result });
 });
 
@@ -189,42 +180,26 @@ router.get('/:id/qr', requireRole('admin'), async (req, res) => {
   res.json({ dataUrl, url, origin, token: session.qr_token, version: session.token_version });
 });
 
-/** Tutup sesi. Admin wajib mengunggah minimal satu foto bukti latihan. */
+/** Tutup sesi; rekap kehadiran dikunci. */
 router.post('/:id/close', requireRole('admin'), async (req, res) => {
   const session = await getSession(Number(req.params.id), res);
   if (!session) return;
   if (session.status === 'closed') return res.status(400).json({ message: 'Sesi sudah ditutup.' });
 
-  const proofCount = (await one('SELECT COUNT(*) AS n FROM training_proofs WHERE session_id = ?', session.id)).n;
-  if (proofCount === 0) {
-    return res
-      .status(400)
-      .json({ message: 'Unggah minimal 1 foto bukti latihan terlebih dahulu sebelum menutup sesi.' });
-  }
-
   await run("UPDATE sessions SET status = 'closed', closed_at = datetime('now') WHERE id = ?", session.id);
   res.json({ message: 'Sesi ditutup dan rekap kehadiran diperbarui.' });
 });
 
-/** Admin menghapus sesi beserta absen, foto bukti, dan berkasnya. */
+/** Admin menghapus sesi beserta absennya. */
 router.delete('/:id', requireRole('admin'), async (req, res) => {
   const session = await getSession(Number(req.params.id), res);
   if (!session) return;
 
-  const files = [
-    ...(await all('SELECT proof_path AS path FROM attendance WHERE session_id = ? AND proof_path IS NOT NULL', session.id)),
-    ...(await all('SELECT file_path AS path FROM training_proofs WHERE session_id = ?', session.id)),
-  ]
-    .map((row) => row.path)
-    .filter(Boolean);
-
   await withTransaction(async () => {
-    // Attendance, training_proofs, dan tujuan pembina ikut terhapus via ON DELETE CASCADE.
+    // Attendance ikut terhapus via ON DELETE CASCADE.
     await run('DELETE FROM sessions WHERE id = ?', session.id);
   });
-
-  for (const file of files) await removeUpload(file);
-  res.json({ message: 'Sesi latihan, absen, dan foto buktinya berhasil dihapus.' });
+  res.json({ message: 'Sesi latihan dan absennya berhasil dihapus.' });
 });
 
 /** Anggota absen hadir memakai token dari QR. */
@@ -246,13 +221,12 @@ router.post('/:id/check-in', requireRole('anggota'), async (req, res) => {
   }
   if (existing?.status === 'hadir') return res.json({ message: 'Anda sudah tercatat hadir pada sesi ini.' });
 
-  if (existing?.proof_path) await removeUpload(existing.proof_path);
   // UPSERT mencegah error UNIQUE bila tombol ditekan dua kali / dua perangkat bersamaan.
   await run(
-    `INSERT INTO attendance (session_id, member_id, status, source, note, proof_path, recorded_by)
-     VALUES (?, ?, 'hadir', 'self', NULL, NULL, ?)
+    `INSERT INTO attendance (session_id, member_id, status, source, note, recorded_by)
+     VALUES (?, ?, 'hadir', 'self', NULL, ?)
      ON CONFLICT(session_id, member_id) DO UPDATE SET
-       status = 'hadir', source = 'self', note = NULL, proof_path = NULL,
+       status = 'hadir', source = 'self', note = NULL,
        recorded_by = excluded.recorded_by, recorded_at = datetime('now')`,
     session.id,
     req.user.id,
@@ -262,50 +236,32 @@ router.post('/:id/check-in', requireRole('anggota'), async (req, res) => {
   res.json({ message: `Absen hadir tercatat: ${session.title}.` });
 });
 
-/** Anggota mengajukan izin/sakit, opsional disertai foto bukti. */
-router.post('/:id/excuse', requireRole('anggota'), uploadExcusePhoto, async (req, res) => {
-  const cleanupFile = async () => {
-    if (req.file) await removeUpload(req.file.filename);
-  };
-  const fail = async (status, message) => {
-    await cleanupFile();
-    return res.status(status).json({ message });
-  };
-
+/** Anggota mengajukan izin/sakit disertai alasan. */
+router.post('/:id/excuse', requireRole('anggota'), async (req, res) => {
   const session = await getSession(Number(req.params.id), res);
-  if (!session) return cleanupFile();
-  if (session.status === 'closed') return fail(409, 'Sesi sudah ditutup.');
+  if (!session) return;
+  if (session.status === 'closed') return res.status(409).json({ message: 'Sesi sudah ditutup.' });
 
   const status = typeof req.body?.status === 'string' ? req.body.status : '';
-  if (!['izin', 'sakit'].includes(status)) return fail(400, 'Jenis keterangan harus izin atau sakit.');
+  if (!['izin', 'sakit'].includes(status)) return res.status(400).json({ message: 'Jenis keterangan harus izin atau sakit.' });
 
   const existing = await one('SELECT * FROM attendance WHERE session_id = ? AND member_id = ?', session.id, req.user.id);
-  if (existing?.declined_at) return fail(403, 'Absen Anda ditolak admin. Silakan hubungi admin.');
-  if (existing?.status === 'hadir') return fail(400, 'Anda sudah tercatat hadir pada sesi ini.');
+  if (existing?.declined_at) return res.status(403).json({ message: 'Absen Anda ditolak admin. Silakan hubungi admin.' });
+  if (existing?.status === 'hadir') return res.status(400).json({ message: 'Anda sudah tercatat hadir pada sesi ini.' });
 
-  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
-  // Browser mengirim field file kosong walaupun tidak ada foto dipilih.
-  const uploaded = req.file && req.file.size > 0 ? req.file : null;
-  if (req.file && !uploaded) await removeUpload(req.file.filename);
-
-  if (uploaded && existing?.proof_path && existing.proof_path !== uploaded.filename) {
-    await removeUpload(existing.proof_path);
-  }
-  const proofPath = uploaded ? uploaded.filename : existing?.proof_path || null;
-  if (uploaded) await saveUpload(uploaded.filename);
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) || null : null;
 
   await run(
-    `INSERT INTO attendance (session_id, member_id, status, source, note, proof_path, recorded_by)
-     VALUES (?, ?, ?, 'self', ?, ?, ?)
+    `INSERT INTO attendance (session_id, member_id, status, source, note, recorded_by)
+     VALUES (?, ?, ?, 'self', ?, ?)
      ON CONFLICT(session_id, member_id) DO UPDATE SET
        status = excluded.status, source = 'self', note = excluded.note,
-       proof_path = excluded.proof_path, recorded_by = excluded.recorded_by,
+       recorded_by = excluded.recorded_by,
        recorded_at = datetime('now'), declined_at = NULL, declined_by = NULL`,
     session.id,
     req.user.id,
     status,
     note,
-    proofPath,
     req.user.id
   );
 
@@ -326,25 +282,21 @@ router.post('/:id/manual', requireRole('admin'), async (req, res) => {
   const member = await one("SELECT id FROM users WHERE id = ? AND role = 'anggota' AND is_active = 1", memberId);
   if (!member) return res.status(404).json({ message: 'Anggota tidak ditemukan.' });
 
-  const existing = await one('SELECT * FROM attendance WHERE session_id = ? AND member_id = ?', session.id, memberId);
+  const existing = await one('SELECT note FROM attendance WHERE session_id = ? AND member_id = ?', session.id, memberId);
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
-  const keepProof = status !== 'hadir';
-  const finalNote = note || (keepProof ? existing?.note || null : null);
-  const finalProof = keepProof ? existing?.proof_path || null : null;
-  if (!keepProof && existing?.proof_path) await removeUpload(existing.proof_path);
+  const finalNote = note || (status !== 'hadir' ? existing?.note || null : null);
 
   await run(
-    `INSERT INTO attendance (session_id, member_id, status, source, note, proof_path, recorded_by)
-     VALUES (?, ?, ?, 'admin', ?, ?, ?)
+    `INSERT INTO attendance (session_id, member_id, status, source, note, recorded_by)
+     VALUES (?, ?, ?, 'admin', ?, ?)
      ON CONFLICT(session_id, member_id) DO UPDATE SET
        status = excluded.status, source = 'admin', note = excluded.note,
-       proof_path = excluded.proof_path, recorded_by = excluded.recorded_by,
+       recorded_by = excluded.recorded_by,
        recorded_at = datetime('now'), declined_at = NULL, declined_by = NULL`,
     session.id,
     memberId,
     status,
     finalNote,
-    finalProof,
     req.user.id
   );
 
@@ -361,23 +313,19 @@ router.post('/:id/decline', requireRole('admin'), async (req, res) => {
   const member = await one("SELECT id FROM users WHERE id = ? AND role = 'anggota' AND is_active = 1", memberId);
   if (!member) return res.status(404).json({ message: 'Anggota tidak ditemukan.' });
 
-  const existing = await one('SELECT proof_path FROM attendance WHERE session_id = ? AND member_id = ?', session.id, memberId);
   await run(
-    `INSERT INTO attendance (session_id, member_id, status, source, proof_path, recorded_by, declined_at, declined_by)
-     VALUES (?, ?, 'alfa', 'admin', ?, ?, datetime('now'), ?)
+    `INSERT INTO attendance (session_id, member_id, status, source, recorded_by, declined_at, declined_by)
+     VALUES (?, ?, 'alfa', 'admin', ?, datetime('now'), ?)
      ON CONFLICT(session_id, member_id) DO UPDATE SET
-       status = 'alfa', proof_path = excluded.proof_path,
+       status = 'alfa',
        declined_at = datetime('now'), declined_by = excluded.declined_by`,
     session.id,
     memberId,
-    existing?.proof_path || null,
     req.user.id,
     req.user.id
   );
 
   res.json({ message: 'Absen ditolak. Anggota ditandakan alfa pada sesi ini.' });
 });
-
-router.use(handleUploadError);
 
 export default router;

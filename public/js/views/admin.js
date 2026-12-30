@@ -4,7 +4,6 @@ import {
   formatDate,
   formatTime,
   formatDateTime,
-  formatFileSize,
   roleLabel,
   statusBadge,
   showToast,
@@ -182,7 +181,7 @@ export async function renderSessions(container) {
     button.addEventListener('click', async (event) => {
       event.stopPropagation();
       const id = Number(button.dataset.deleteSession);
-      if (!window.confirm('Hapus sesi ini beserta seluruh absen dan foto buktinya?')) return;
+      if (!window.confirm('Hapus sesi ini beserta seluruh absennya?')) return;
       try {
         const data = await api(`/sessions/${id}`, { method: 'DELETE' });
         showToast(data.message);
@@ -210,10 +209,9 @@ async function renderDetail(container, sessionId, members) {
   if (!panel?.isConnected) return;
   panel.innerHTML = '<div class="loading">Menunggu sesi…</div>';
 
-  const [{ session }, qr, { users }] = await Promise.all([
+  const [{ session }, qr] = await Promise.all([
     api(`/sessions/${sessionId}`),
     api(`/sessions/${sessionId}/qr`),
-    api('/users?role=pembina'),
   ]);
   if (seq !== detailSeq || !panel.isConnected || sessionId !== selectedSessionId) return;
   const attendanceMap = new Map(session.attendance.map((row) => [row.member_id, row]));
@@ -222,18 +220,6 @@ async function renderDetail(container, sessionId, members) {
     if (attendanceFilter === 'hadir') return attendanceMap.get(member.id)?.status === 'hadir';
     return true;
   });
-
-  const pembinaList = users.filter((user) => user.is_active);
-  const pembinaOptionHtml = (selectedIds = []) =>
-    pembinaList
-      .map(
-        (pembina) =>
-          `<option value="${pembina.id}" ${selectedIds.includes(pembina.id) ? 'selected' : ''}>${escapeHtml(
-            pembina.full_name
-          )}</option>`
-      )
-      .join('');
-  const pembinaOptions = pembinaOptionHtml();
 
   panel.innerHTML = `
     <div class="card">
@@ -275,7 +261,7 @@ async function renderDetail(container, sessionId, members) {
         filtered.length === 0
           ? emptyState('Tidak ada anggota yang cocok.')
           : `<div class="table-wrap"><table>
-              <thead><tr><th>Anggota</th><th>Status</th><th>Waktu</th><th>Bukti</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Anggota</th><th>Status</th><th>Waktu</th><th>Keterangan</th><th>Aksi</th></tr></thead>
               <tbody>${filtered
                 .map((member) => {
                   const row = attendanceMap.get(member.id);
@@ -286,11 +272,7 @@ async function renderDetail(container, sessionId, members) {
                     )}</small></td>
                     <td>${statusBadge(status)}${row?.declined_at ? '<br><small class="muted">Ditolak admin</small>' : ''}</td>
                     <td>${row ? formatDateTime(row.recorded_at) : '-'}</td>
-                    <td>${
-                      row?.proof_path
-                        ? `<a class="link" target="_blank" rel="noopener" href="/api/proofs/files/excuse/${row.id}">Lihat foto</a>`
-                        : '-'
-                    }${row?.note ? `<br><small>${escapeHtml(row.note)}</small>` : ''}</td>
+                    <td>${row?.note ? escapeHtml(row.note) : '-'}</td>
                     <td>
                       <div class="btn-row compact">
                         <select class="select-sm" data-status="${member.id}">
@@ -307,43 +289,6 @@ async function renderDetail(container, sessionId, members) {
                   </tr>`;
                 })
                 .join('')}</tbody></table></div>`
-      }
-    </div>
-
-    <div class="card">
-      <h3>Bukti foto latihan</h3>
-      <p class="hint">Setiap foto maksimal 3 MB. Unggah minimal 1 foto sebelum menutup sesi.</p>
-      <form id="proof-form" class="upload-form">
-        <input type="file" id="proof-files" name="photos" accept="image/*" multiple required />
-        <div class="form-row">
-          <div><label for="proof-pembina">Untuk pembina</label>
-            <select id="proof-pembina" name="pembina_ids" multiple size="4">${pembinaOptions}</select></div>
-          <div><label for="proof-note">Catatan</label>
-            <input type="text" id="proof-note" name="note" placeholder="Catatan (opsional)" /></div>
-        </div>
-        <p class="hint">Pilih Baskoro, Agus, atau keduanya. Foto hanya muncul untuk pembina yang dipilih; tanpa pilihan, foto hanya terlihat di admin.</p>
-        <button class="btn btn-primary btn-sm" type="submit">Unggah Foto</button>
-      </form>
-      ${
-        session.proofs.length === 0
-          ? emptyState('Belum ada foto bukti latihan.')
-          : `<div class="gallery">${session.proofs
-              .map(
-                (proof) => `
-              <div class="gallery-item">
-                <a href="/api/proofs/files/training/${proof.id}" target="_blank" rel="noopener">
-                  <img src="/api/proofs/files/training/${proof.id}" alt="Bukti latihan" />
-                </a>
-                <small>${formatFileSize(proof.file_size)}</small>
-                <details class="proof-tags">
-                  <summary>${proof.pembina_names?.length ? escapeHtml(proof.pembina_names.join(', ')) : 'Belum ditujukan (hanya admin)'}</summary>
-                  <select multiple size="4" data-proof-pembina="${proof.id}">${pembinaOptionHtml(proof.pembina_ids || [])}</select>
-                  <button class="btn btn-sm" type="button" data-save-pembina="${proof.id}">Simpan tujuan</button>
-                </details>
-                <button class="btn btn-sm btn-danger" data-delete-proof="${proof.id}">Hapus</button>
-              </div>`
-              )
-              .join('')}</div>`
       }
     </div>`;
 
@@ -408,56 +353,6 @@ async function renderDetail(container, sessionId, members) {
     });
   });
 
-  panel.querySelector('#proof-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const files = panel.querySelector('#proof-files').files;
-    if (!files.length) return showToast('Pilih foto terlebih dahulu.');
-    const body = new FormData();
-    for (const file of files) body.append('photos', file);
-    body.append('note', panel.querySelector('#proof-note').value);
-    for (const option of panel.querySelectorAll('#proof-pembina option:checked')) {
-      body.append('pembina_ids', option.value);
-    }
-
-    try {
-      const data = await api(`/proofs/training/${sessionId}`, { method: 'POST', body, form: true });
-      showToast(data.message);
-      await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
-    } catch (error) {
-      showToast(error.message);
-    }
-  });
-
-  panel.querySelectorAll('[data-save-pembina]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      const proofId = button.dataset.savePembina;
-      const select = panel.querySelector(`[data-proof-pembina="${proofId}"]`);
-      const ids = [...select.selectedOptions].map((option) => Number(option.value));
-      try {
-        const data = await api(`/proofs/training/${proofId}/pembina`, {
-          method: 'PATCH',
-          body: { pembina_ids: ids },
-        });
-        showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
-      } catch (error) {
-        showToast(error.message);
-      }
-    });
-  });
-
-  panel.querySelectorAll('[data-delete-proof]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      if (!window.confirm('Hapus foto bukti ini?')) return;
-      try {
-        const data = await api(`/proofs/training/${button.dataset.deleteProof}`, { method: 'DELETE' });
-        showToast(data.message);
-        await renderDetail(container, sessionId, members).catch((error) => showToast(error.message));
-      } catch (error) {
-        showToast(error.message);
-      }
-    });
-  });
 }
 
 export async function renderUsers(container, currentUser) {
@@ -645,7 +540,7 @@ export async function renderUsers(container, currentUser) {
 
       box.querySelector('#cancel-edit').addEventListener('click', () => (box.innerHTML = ''));
       box.querySelector('#delete-user')?.addEventListener('click', async () => {
-        const ok = window.confirm(`Hapus akun "${user.full_name}"? Absen dan foto bukti milik akun ini ikut dihapus.`);
+        const ok = window.confirm(`Hapus akun "${user.full_name}"? Seluruh absen milik akun ini ikut dihapus.`);
         if (!ok) return;
         try {
           const data = await api(`/users/${user.id}`, { method: 'DELETE' });

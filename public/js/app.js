@@ -19,7 +19,6 @@ const VIEWS = {
     { key: 'absen', label: 'Absen QR', icon: '📷', render: anggotaView.renderAbsen },
     { key: 'riwayat', label: 'Riwayat Absen', icon: '📋', render: anggotaView.renderRiwayat },
     { key: 'evaluations', label: 'Evaluasi', icon: '🏅', render: renderEvaluations },
-    { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: anggotaView.renderGaleri },
     { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
   ],
   pembina: [
@@ -27,7 +26,6 @@ const VIEWS = {
     { key: 'anak', label: 'Absen Anak', icon: '👤', render: pembinaView.renderAnak },
     { key: 'rekap', label: 'Rekap Bulanan', icon: '🗓️', render: pembinaView.renderRekapBulanan },
     { key: 'evaluations', label: 'Evaluasi', icon: '🏅', render: renderEvaluations },
-    { key: 'galeri', label: 'Foto Latihan', icon: '🖼️', render: pembinaView.renderGaleri },
     { key: 'settings', label: 'Pengaturan', icon: '⚙️', render: renderSettings },
   ],
 };

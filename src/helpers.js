@@ -89,7 +89,7 @@ export async function summaryFor(memberId) {
 
   const history = await all(
     `SELECT s.id, s.title, s.session_date, s.start_time, s.end_time, s.status AS session_status,
-            COALESCE(a.status, 'alfa') AS status, a.note, a.proof_path, a.recorded_at,
+            COALESCE(a.status, 'alfa') AS status, a.note, a.recorded_at,
             a.id AS attendance_id, a.declined_at
      FROM sessions s JOIN users u ON u.id = ?
      LEFT JOIN attendance a ON a.session_id = s.id AND a.member_id = u.id
@@ -99,83 +99,4 @@ export async function summaryFor(memberId) {
   );
 
   return { total, percentage, ...byStatus, history };
-}
-
-/** Pembina yang dituju pada foto latihan, dipakai admin saat mengelola galeri. */
-export async function withProofPembina(rows) {
-  if (rows.length === 0) return [];
-  const placeholders = rows.map(() => '?').join(',');
-  const links = await all(
-    `SELECT tpp.proof_id, u.id, u.full_name
-     FROM training_proof_pembina tpp JOIN users u ON u.id = tpp.pembina_id
-     WHERE tpp.proof_id IN (${placeholders}) ORDER BY u.full_name`,
-    ...rows.map((row) => row.id)
-  );
-  const byProof = new Map();
-  for (const link of links) {
-    if (!byProof.has(link.proof_id)) byProof.set(link.proof_id, []);
-    byProof.get(link.proof_id).push(link);
-  }
-  return rows.map((row) => {
-    const recipients = byProof.get(row.id) || [];
-    return {
-      ...row,
-      pembina_ids: recipients.map((recipient) => recipient.id),
-      pembina_names: recipients.map((recipient) => recipient.full_name),
-    };
-  });
-}
-
-/** Foto bukti latihan yang boleh dilihat user untuk sebuah sesi.
- *  Admin melihat semua; anggota melihat foto pada sesi yang dihadirinya;
- *  pembina hanya foto yang ditujukan langsung kepadanya. */
-export async function visibleTrainingProofs(sessionId, user) {
-  const rows = await all(
-    `SELECT tp.id, tp.file_path, tp.file_size, tp.note, tp.uploaded_at, u.full_name AS uploaded_by_name
-     FROM training_proofs tp JOIN users u ON u.id = tp.uploaded_by
-     WHERE tp.session_id = ? ORDER BY tp.uploaded_at, tp.id`,
-    sessionId
-  );
-
-  if (user.role === 'pembina') {
-    const allowedRows = await all('SELECT proof_id FROM training_proof_pembina WHERE pembina_id = ?', user.id);
-    const allowed = new Set(allowedRows.map((row) => row.proof_id));
-    return await withProofPembina(rows.filter((row) => allowed.has(row.id)));
-  }
-
-  if (user.role === 'anggota') {
-    const attended = Boolean(
-      await one("SELECT id FROM attendance WHERE session_id = ? AND member_id = ? AND status = 'hadir'", sessionId, user.id)
-    );
-    return attended ? await withProofPembina(rows) : [];
-  }
-
-  return await withProofPembina(rows);
-}
-
-/** Bolehkah user membuka berkas foto latihan tertentu? */
-export async function canViewTrainingProof(proof, user) {
-  if (isAdmin(user)) return true;
-  if (user.role === 'anggota') {
-    return Boolean(
-      await one(
-        "SELECT id FROM attendance WHERE session_id = ? AND member_id = ? AND status = 'hadir'",
-        proof.session_id,
-        user.id
-      )
-    );
-  }
-  if (user.role === 'pembina') {
-    return Boolean(
-      await one('SELECT proof_id FROM training_proof_pembina WHERE proof_id = ? AND pembina_id = ?', proof.id, user.id)
-    );
-  }
-  return false;
-}
-
-/** Bolehkah user melihat foto bukti ketidakhadiran ini? */
-export async function canViewExcuseProof(attendance, user) {
-  if (isAdmin(user)) return true;
-  if (user.role === 'anggota') return attendance.member_id === user.id;
-  return await isMyChild(user, attendance.member_id);
 }

@@ -9,7 +9,6 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import sessionRoutes from './routes/sessions.js';
 import attendanceRoutes from './routes/attendance.js';
-import proofRoutes from './routes/proofs.js';
 import evaluationRoutes from './routes/evaluations.js';
 
 const app = express();
@@ -132,7 +131,7 @@ app.use('/api/auth/login', createLimiter({ max: 10, windowMs: 60_000, message: '
 app.use('/api/auth/refresh', createLimiter({ max: 30, windowMs: 60_000 }));
 app.use('/api/auth', createLimiter({ max: 30, windowMs: 60_000 }));
 
-/** Endpoint absensi/upload: batasi percobaan berulang. */
+/** Endpoint absensi: batasi percobaan berulang. */
 app.use('/api/sessions/resolve', createLimiter({ max: 60, windowMs: 60_000 }));
 app.use('/api/sessions', (req, res, next) => {
   if (req.method === 'POST' && /\/(check-in|excuse|manual|decline|close|regenerate-qr)$/.test(req.path)) {
@@ -140,12 +139,6 @@ app.use('/api/sessions', (req, res, next) => {
   }
   if (req.method === 'POST' && req.path === '/') {
     return createLimiter({ max: 30, windowMs: 60_000 })(req, res, next);
-  }
-  next();
-});
-app.use('/api/proofs', (req, res, next) => {
-  if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'PATCH') {
-    return createLimiter({ max: 30, windowMs: 60_000, message: 'Terlalu banyak permintaan unggah/perubahan bukti. Coba lagi sebentar.' })(req, res, next);
   }
   next();
 });
@@ -171,7 +164,6 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/attendance', attendanceRoutes);
-app.use('/api/proofs', proofRoutes);
 app.use('/api/evaluations', evaluationRoutes);
 
 app.use(express.static(PUBLIC_DIR));

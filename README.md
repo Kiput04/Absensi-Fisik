@@ -5,9 +5,9 @@ Aplikasi web absensi latihan fisik untuk empat peran:
 | Peran | Fitur utama |
 | --- | --- |
 | **Superadmin** | Semua hak admin, ditambah membuat/admin superadmin lain serta menghapus atau mengubah akun admin/superadmin. Admin tidak dapat menghapus atau mengubah superadmin. |
-| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, mengunggah foto bukti latihan (maks. 3 MB/foto) dan memilih pembina tujuan foto, menutup sesi, mengelola akun anggota/pembina. |
-| **Anggota (siswa)** | Absen via QR (atau token manual), mengajukan izin/sakit disertai foto bukti, melihat status & persentase kehadiran, melihat foto latihan. |
-| **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan & foto ketidakhadiran, rekap kehadiran, dan foto bukti latihan yang ditujukan kepadanya saja. |
+| **Admin** | Membuat sesi & QR unik per sesi, memperbarui QR, melihat kehadiran (nama + waktu), absen manual, menolak absen, menandai alfa, menutup sesi, mengelola akun anggota/pembina. |
+| **Anggota (siswa)** | Absen via QR (atau token manual), mengajukan izin/sakit disertai alasan, melihat status & persentase kehadiran. |
+| **Pembina (orang tua)** | Melihat status keberangkatan anak, alasan ketidakhadiran, dan rekap kehadiran. |
 
 ## Menjalankan aplikasi
 
@@ -43,22 +43,21 @@ Untuk development dengan auto-restart: `npm run dev`.
 1. Admin masuk → **Anggota & Pembina** → tambah akun pembina, lalu anggota dengan pembina yang sesuai.
 2. Admin → **Sesi Latihan** → buat sesi. Sistem otomatis membuat QR unik untuk sesi itu.
 3. Anggota memindai QR (halaman `absen.html`) lalu menekan **Saya Hadir**, atau admin mencatat secara manual lewat panel sesi.
-4. Anggota yang tidak hadir mengajukan **Izin/Sakit** lewat menu **Riwayat Absen** dan dapat melampirkan foto.
+4. Anggota yang tidak hadir mengajukan **Izin/Sakit** lewat menu **Riwayat Absen** dengan mengisi alasan.
 5. Admin memeriksa daftar kehadiran: tombol **Simpan** untuk mengubah status, **Tolak** untuk membatalkan absen.
-6. Setelah latihan, admin mengunggah minimal satu foto bukti pada panel sesi, memilih **Untuk pembina** (mis. Baskoro atau Agus), lalu menekan **Tutup Sesi**. Tujuan foto lama dapat diubah lewat **Simpan tujuan** di panel foto.
-7. Pembina melihat status, alasan/foto, serta galeri foto latihan yang hanya ditujukan kepadanya. Anggota juga melihat galeri untuk sesi yang dihadirinya.
+6. Setelah latihan, admin menekan **Tutup Sesi** untuk mengunci rekap kehadiran.
+7. Pembina melihat status dan alasan ketidakhadiran anak lewat menu **Absen Anak** / **Rekap Bulanan**.
 
 ## Aturan penting
 
 - Login berlaku **30 hari** dan otomatis diperpanjang saat dipakai. Tombol **Keluar** hanya mencabut perangkat/tab yang bersangkutan, jadi tab lain tidak ikut logout. Ada cookie cadangan 90 hari: bila refresh halaman membuat sesi habis, aplikasi memulihkannya sendiri tanpa perlu login ulang (kecuali password diubah).
 - QR **berubah setiap sesi** dan dapat diperbarui kapan saja melalui tombol **Perbarui QR** (QR lama langsung tidak berlaku).
-- Foto dibatasi **maksimal 3 MB per file**, format gambar, maksimal 10 foto per pengiriman.
-- Setiap foto latihan ditujukan langsung ke pembina tertentu (mis. satu foto untuk Baskoro, satu foto untuk Agus). Pembina hanya melihat fotonya sendiri; foto tanpa tujuan hanya tampil di admin. Tujuan bisa diubah kapan saja, termasuk setelah sesi ditutup.
-- Sesi hanya bisa ditutup setelah minimal 1 foto bukti latihan diunggah. Sesi dapat dihapus lewat tombol **Hapus** di daftar sesi; absen, foto bukti, dan berkasnya ikut terhapus.
+- Absensi latihan cukup memakai **QR code**; tidak ada unggah foto bukti latihan maupun foto izin/sakit.
+- Sesi dapat dihapus lewat tombol **Hapus** di daftar sesi; seluruh absen pada sesi itu ikut terhapus.
 - Persentase kehadiran dihitung dari `hadir ÷ sesi selesai × 100`. Sesi selesai tanpa catatan absen dihitung sebagai **alfa**.
 - Status **alfa** hanya dapat ditentukan admin (atau otomatis bila tidak ada absen).
-- Admin dapat menghapus akun anggota/pembina lewat menu **Ubah → Hapus Akun**. Akun sendiri tidak dapat dihapus. Hanya superadmin yang dapat menghapus/mengubah admin atau superadmin lain; data absen/foto akun yang dihapus ikut dibersihkan. Admin aktif terakhir dan superadmin aktif terakhir tidak dapat dihapus atau dinonaktifkan.
-- Semua berkas tersimpan di folder `uploads/`, database di `data/absensi.db`.
+- Admin dapat menghapus akun anggota/pembina lewat menu **Ubah → Hapus Akun**. Akun sendiri tidak dapat dihapus. Hanya superadmin yang dapat menghapus/mengubah admin atau superadmin lain; data absen akun yang dihapus ikut dibersihkan. Admin aktif terakhir dan superadmin aktif terakhir tidak dapat dihapus atau dinonaktifkan.
+- Database tersimpan di `data/absensi.db` (SQLite lokal) atau Postgres/Neon bila `DATABASE_URL` diisi.
 
 ## Konfigurasi (opsional)
 
@@ -76,7 +75,6 @@ Variabel lingkungan yang bisa diatur sebelum `npm start`:
 | `FORCE_HTTPS` | Paksa HTTPS di luar Vercel (mis. di belakang reverse proxy sendiri). | `false` |
 | `DATABASE_URL` / `POSTGRES_URL` | Connection string Postgres (Vercel Postgres / Neon). **Isi ini di Vercel untuk data permanen.** | kosong → pakai SQLite lokal / `/tmp` saat di Vercel |
 | `ABSENSI_DATA_DIR` | Folder database SQLite (opsional, hanya saat tanpa `DATABASE_URL`) | `data/` di local, `/tmp/absensi-fisik/data` di Vercel |
-| `ABSENSI_UPLOAD_DIR` | Folder foto (opsional, hanya saat tanpa `DATABASE_URL`) | `uploads/` di local, `/tmp/absensi-fisik/uploads` di Vercel |
 
 ### Agar QR bisa dipindai ponsel
 
@@ -117,7 +115,6 @@ Status proteksi saat ini bisa dilihat di `GET /api/health`: `arcjet+local-shield
 - **Helmet + CSP**: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan Content-Security-Policy yang hanya mengizinkan aset same-origin (plus `data:`/`blob:` untuk QR & kamera).
 - **HTTPS wajib** di Vercel. API mobile akan menolak request HTTP dengan 403.
 - **CORS ketat**: origin yang diizinkan adalah host request sendiri + daftar `ALLOWED_ORIGINS`/`PUBLIC_ORIGIN`. Request native tanpa `Origin` diperbolehkan.
-- **Upload foto**: tipe MIME dan tanda tangan file (magic bytes) diperiksa, ukuran maksimal 3 MB/file, nama file dihasilkan server.
 - Token disimpan **ter-hash** (SHA-256) di database; tidak ada token mentah yang tersimpan.
 
 ## API untuk aplikasi native iOS/Android
@@ -162,22 +159,21 @@ Panduan untuk aplikasi iOS/Android:
    - `PUBLIC_ORIGIN` / `ALLOWED_ORIGINS` = opsional; kosongkan untuk memakai host request secara otomatis.
 4. Deploy. Entry point serverless ada di `api/index.js`, dan `vercel.json` meneruskan semua path ke Express. Skema tabel dibuat otomatis saat pertama kali dijalankan.
 
-Database dan foto (disimpan sebagai `BYTEA` di tabel `photos`) kini permanen dan shared antar instance. Tanpa `DATABASE_URL`, aplikasi masih bisa dipakai untuk uji coba memakai SQLite di `/tmp`, tetapi datanya bisa hilang saat function restart.
+Database kini permanen dan shared antar instance. Tanpa `DATABASE_URL`, aplikasi masih bisa dipakai untuk uji coba memakai SQLite di `/tmp`, tetapi datanya bisa hilang saat function restart.
 
 ### Migrasi data lokal ke Postgres
 
-Jalankan dari komputer yang punya `data/absensi.db` dan folder `uploads/`:
+Jalankan dari komputer yang punya `data/absensi.db`:
 
 ```powershell
 $env:DATABASE_URL="postgres://..."
 node scripts/migrate-to-postgres.mjs
 ```
 
-Skrip ini menyalin users, sesi, absensi, foto bukti, dan file foto. Secara default ia berhenti bila database tujuan sudah berisi data; set `$env:MIGRATE_FORCE="1"` untuk menimpa. Setelah migrasi, **tetap pakai nilai `SESSION_SECRET` yang sama** seperti di Vercel agar cookie pengguna yang sudah login tidak ter-logout.
+Skrip ini menyalin users, sesi, dan absensi. Secara default ia berhenti bila database tujuan sudah berisi data; set `$env:MIGRATE_FORCE="1"` untuk menimpa. Setelah migrasi, **tetap pakai nilai `SESSION_SECRET` yang sama** seperti di Vercel agar cookie pengguna yang sudah login tidak ter-logout.
 
 Catatan lain:
 
-- Vercel membatasi ukuran body request sekitar **4,5 MB**. Foto 3 MB masih muat kalau diunggah satu per satu; mengirim banyak foto sekaligus bisa ditolak Vercel sebelum sampai ke aplikasi. Untuk sementara, pilih satu foto per pengiriman.
 - Node.js deployment disarankan 24.x (default Vercel saat ini). Tanpa `DATABASE_URL`, modul `node:sqlite` tetap dibutuhkan (minimal 22.5).
 
 ## Struktur proyek
@@ -192,12 +188,12 @@ src/
   local-shield.js  WAF, bot detection & rate limit lokal
   neon-auth.js     jembatan signup/login email ke Neon Auth
   mobile-auth.js   token Bearer untuk iOS/Android + device binding
-  config.js        konfigurasi path, batas ukuran foto, kunci sesi
+  config.js        konfigurasi path & kunci sesi
   db.js            adapter Postgres/SQLite, skema & akun admin awal
   security.js      hash password (scrypt) dan cookie bertanda tangan
-  middleware.js    autentikasi, peran, upload foto, penanganan error
+  middleware.js    autentikasi, peran, penanganan error
   helpers.js       hak akses & perhitungan rekap
-  routes/          endpoint auth, users, sessions, attendance, proofs
+  routes/          endpoint auth, users, sessions, attendance, evaluations
 scripts/
   migrate-to-postgres.mjs  migrasi data lokal ke Postgres
 public/
@@ -206,5 +202,4 @@ public/
   js/              logika tampilan per peran
   styles.css
 data/              database & kunci rahasia (dibuat otomatis)
-uploads/           foto bukti (dibuat otomatis)
 ```
